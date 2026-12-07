@@ -420,13 +420,13 @@ const ROOFS=['#ff9ec7','#7fe5d4','#ffd1a1','#9be7ff','#c9a7ff','#fff1a8','#ff8f8
 const CARCOLS=['#ff4fa3','#2ee6d6','#ffd93d','#f6f6f6','#ff7a3d','#7a5cff','#3df5a0','#ff5a5a','#5ec8ff'];
 const btCache=new Map(),propCache=new Map();
 function resetWorld(){btCache.clear();propCache.clear()}
-function blockType(bx,by){
+function blockTypeOld(bx,by){
   const k=bx+','+by;let v=btCache.get(k);
   if(v===undefined){const r=hash(bx,by,1);v=r<.38?0:r<.55?1:r<.72?2:3;btCache.set(k,v)}
   return v;
 }
 /* 0 road, 1 sidewalk, 2 building, 3 grass, 4 parking lot */
-function tileAt(tx,ty){
+function tileAtOld(tx,ty){
   const mx=mod(tx,P),my=mod(ty,P);
   if(mx<3||my<3)return 0;
   if(mx===3||mx===9||my===3||my===9)return 1;
@@ -436,16 +436,16 @@ function tileAt(tx,ty){
   if(t===2)return 4;
   return my===6?1:2;
 }
-function isSolid(tx,ty){return tileAt(tx,ty)===2}
-function solidAtPx(x,y){return tileAt(Math.floor(x/TS),Math.floor(y/TS))===2}
-function roofOf(tx,ty){
+function isSolidOld(tx,ty){return tileAt(tx,ty)===2}
+function solidAtPxOld(x,y){return tileAt(Math.floor(x/TS),Math.floor(y/TS))===2}
+function roofOfOld(tx,ty){
   const bx=Math.floor(tx/P),by=Math.floor(ty/P),my=mod(ty,P);
   const g=(blockType(bx,by)===3&&my>6)?1:0;
   return{c:ROOFS[(hash(bx,by,10+g)*ROOFS.length)|0],h:12+hash(bx,by,20+g)*12};
 }
 
 /* ---------- props: lamps, hydrants, trees, barrels ---------- */
-function genProps(bx,by){
+function genPropsBase(bx,by){
   const a=[],x0=bx*P*TS,y0=by*P*TS,ty=blockType(bx,by);
   for(const c of [[3,3],[9,3],[3,9],[9,9]])a.push({t:'lamp',x:x0+(c[0]+.5)*TS,y:y0+(c[1]+.5)*TS,r:5,hp:1});
   if(hash(bx,by,30)<.6)a.push({t:'hydrant',x:x0+(4.5+hash(bx,by,31)*4)*TS,y:y0+3.5*TS,r:7,hp:1});
@@ -497,6 +497,99 @@ function circleTiles(x,y,r){
   }
   return hit?{dx:dx,dy:dy,nx:nx,ny:ny}:null;
 }
+/* ---------- a real Miami: Everglades to the west, the mainland districts, Biscayne Bay with causeways, Miami Beach and the Atlantic ---------- */
+const MAPW=34,MAPH=30;
+const CAUSE=new Set([3,10,18,24]);
+const CAUSE_NAMES={3:'JULIA TUTTLE CAUSEWAY',10:'MACARTHUR CAUSEWAY',18:'VENETIAN CAUSEWAY',24:'RICKENBACKER CAUSEWAY'};
+/* zones: 0 ocean, 1 bay, 2 everglades, 3 beach sand, 4 mainland, 5 downtown, 6 brickell, 7 wynwood, 8 little havana,
+   9 coconut grove, 10 coral gables, 11 overtown, 12 south beach, 13 mid-beach, 14 north beach, 15 key biscayne, 16 island */
+const ZNAME={2:'THE EVERGLADES',4:'MIAMI',5:'DOWNTOWN',6:'BRICKELL',7:'WYNWOOD',8:'LITTLE HAVANA',9:'COCONUT GROVE',10:'CORAL GABLES',11:'OVERTOWN',12:'SOUTH BEACH',13:'MID-BEACH',14:'NORTH BEACH',15:'KEY BISCAYNE',16:'STAR ISLAND'};
+const ZMIX={ /* cumulative share of [buildings, parks, lots], the rest are twin buildings */
+  5:[.82,.82,.88],6:[.78,.83,.88],7:[.5,.55,.78],8:[.45,.6,.8],9:[.25,.7,.8],10:[.3,.65,.8],11:[.4,.6,.8],4:[.38,.55,.72],
+  12:[.75,.75,.85],13:[.75,.75,.85],14:[.7,.72,.84],15:[.15,.65,.7],16:[.5,.8,.8]
+};
+const GLASS=['#8fd8ff','#a9b8ff','#7fe5d4','#c9a7ff','#ffb3d9'];
+const MURAL=['#ff3fa4','#37e0d0','#ffd23f','#ff7a3d','#7a5cff','#3df5a0'];
+
+function zoneAt(bx,by){
+  if(bx<0||by<0||bx>=MAPW||by>=MAPH)return 0;
+  if(bx>=29)return 0;
+  if(bx===28)return 3;
+  if(bx>=24){
+    if(by>=24)return by>28?0:15;
+    return by<=4?14:by<=11?13:12;
+  }
+  if(bx>=19){
+    if((by===10||by===18)&&(bx===21||bx===22))return 16;
+    return 1;
+  }
+  if(bx<3)return 2;
+  if(by<8)return bx>=12?7:11;
+  if(by<=14&&bx>=12)return 5;
+  if(by<=19&&bx>=12)return 6;
+  if(by>=20&&bx>=9)return 9;
+  if(by>=17&&bx<9)return 10;
+  if(bx>=6&&bx<12&&by>=8&&by<=16)return 8;
+  return 4;
+}
+function zoneAtTile(tx,ty){return zoneAt(Math.floor(tx/P),Math.floor(ty/P))}
+function districtAt(x,y){
+  const tx=Math.floor(x/TS),ty=Math.floor(y/TS),bx=Math.floor(tx/P),by=Math.floor(ty/P),z=zoneAt(bx,by);
+  if(z===0)return bx>=29?'ATLANTIC OCEAN':'BISCAYNE BAY';
+  if(z===1)return(CAUSE.has(by)&&mod(ty,P)<3)?CAUSE_NAMES[by]:'BISCAYNE BAY';
+  if(z===3)return by<=4?'NORTH BEACH':by<=11?'MID-BEACH':by<=23?'SOUTH BEACH':'KEY BISCAYNE';
+  return ZNAME[z]||'MIAMI';
+}
+
+function blockType(bx,by){
+  const k=bx+','+by;let v=btCache.get(k);
+  if(v===undefined){
+    const m=ZMIX[zoneAt(bx,by)]||ZMIX[4],r=hash(bx,by,1);
+    v=r<m[0]?0:r<m[1]?1:r<m[2]?2:3;btCache.set(k,v);
+  }
+  return v;
+}
+/* 0 road, 1 sidewalk, 2 building, 3 grass or sand, 4 parking lot, 5 water */
+function tileAt(tx,ty){
+  const bx=Math.floor(tx/P),by=Math.floor(ty/P),z=zoneAt(bx,by);
+  if(z===0)return 5;
+  const mx=mod(tx,P),my=mod(ty,P);
+  if(z===1)return(CAUSE.has(by)&&my<3)?0:5;
+  if(z===2){if(my<3)return 0;return hash(tx,ty,60)<.3?5:3}
+  if(z===3){if(my<3)return 0;return 3}
+  if(mx<3||my<3)return 0;
+  if(mx===3||mx===9||my===3||my===9)return 1;
+  const t=blockType(bx,by);
+  if(t===0)return 2;
+  if(t===1)return 3;
+  if(t===2)return 4;
+  return my===6?1:2;
+}
+function isSolid(tx,ty){const t=tileAt(tx,ty);return t===2||t===5}
+function solidAtPx(x,y){const t=tileAt(Math.floor(x/TS),Math.floor(y/TS));return t===2||t===5}
+function roofOf(tx,ty){
+  const bx=Math.floor(tx/P),by=Math.floor(ty/P),my=mod(ty,P),z=zoneAt(bx,by);
+  const g=(blockType(bx,by)===3&&my>6)?1:0,hh=hash(bx,by,20+g);
+  let pal=ROOFS,h=12+hh*12;
+  if(z===5){pal=GLASS;h=26+hh*28}
+  else if(z===6){pal=GLASS;h=34+hh*30}
+  else if(z===7){pal=MURAL;h=14+hh*10}
+  return{c:pal[(hash(bx,by,10+g)*pal.length)|0],h:h};
+}
+function genProps(bx,by){
+  const z=zoneAt(bx,by);
+  if(z===0)return[];
+  let a=genPropsBase(bx,by);
+  const x0=bx*P*TS,y0=by*P*TS;
+  if(z===2||z===3){
+    for(let i=0;i<P;i++)for(let j=3;j<P;j++){
+      const tx=bx*P+i,ty=by*P+j;
+      if(tileAt(tx,ty)===3&&hash(tx,ty,61)<(z===3?.12:.3))a.push({t:'tree',x:(tx+.5)*TS+(hash(i,j,41)-.5)*20,y:(ty+.5)*TS+(hash(j,i,42)-.5)*20,r:15,hp:3,v:hash(i,j,43)});
+    }
+  }
+  return a.filter(p=>tileAt(Math.floor(p.x/TS),Math.floor(p.y/TS))!==5);
+}
+function isBld(tx,ty){return tileAt(tx,ty)===2}
 /* ---------- game state ---------- */
 let state='menu',player=null;
 const cam={x:0,y:0,z:1,shake:0};
@@ -832,9 +925,19 @@ function aiCiv(c,dt){
     const cx=(tx0+1.5)*TS,cy=(ty0+1.5)*TS;
     if(!c.decided&&Math.hypot(c.x-cx,c.y-cy)<TS*.9){
       c.decided=true;const r=Math.random();
-      if(r<.2)c.dir=(c.dir+3)%4;else if(r<.45)c.dir=(c.dir+1)%4;
+      const pref=r<.2?3:r<.45?1:0,opts=[pref,0,1,3,2];
+      for(const o of opts){
+        const d=(c.dir+o)%4,vx=d===0?1:d===2?-1:0,vy=d===1?1:d===3?-1:0;
+        if(tileAt(Math.floor((c.x+vx*TS*2.6)/TS),Math.floor((c.y+vy*TS*2.6)/TS))===0){c.dir=d;break}
+        if(o===2)c.dir=d;
+      }
     }
   }else c.decided=false;
+  c.uT=(c.uT||0)-dt;
+  if(!inter&&c.uT<=0){
+    const vx=c.dir===0?1:c.dir===2?-1:0,vy=c.dir===1?1:c.dir===3?-1:0;
+    if(tileAt(Math.floor((c.x+vx*TS*2)/TS),Math.floor((c.y+vy*TS*2)/TS))!==0){c.dir=(c.dir+2)%4;c.uT=3}
+  }
   let des,err;
   if(c.dir===0){err=(ty0+2.25)*TS-c.y;des=clamp(err*.012,-.6,.6)}
   else if(c.dir===2){err=(ty0+.75)*TS-c.y;des=Math.PI-clamp(err*.012,-.6,.6)}
@@ -938,7 +1041,7 @@ function updatePed(p,dt){
     p.t-=dt;
     if(p.t<=0){p.a+=rnd(-1.2,1.2);p.t=rnd(1.5,4)}
     const lx=p.x+Math.cos(p.a)*18,ly=p.y+Math.sin(p.a)*18,tt=tileAt(Math.floor(lx/TS),Math.floor(ly/TS));
-    if(tt===2||(tt===0&&!p.cross)){p.a+=Math.PI*rnd(.6,1.4);p.t=rnd(1,2)}
+    if(tt===2||tt===5||(tt===0&&!p.cross)){p.a+=Math.PI*rnd(.6,1.4);p.t=rnd(1,2)}
     mx=Math.cos(p.a)*p.spd;my=Math.sin(p.a)*p.spd;
   }
   if(pedMove(p,mx,my,dt)&&p.state==='walk')p.a+=rnd(1,2);
@@ -1213,6 +1316,7 @@ function render(){
   const vw=W/2/z+TS*2,vh=H/2/z+TS*3;
   const x0=Math.floor((cam.x-vw)/TS),x1=Math.floor((cam.x+vw)/TS),y0=Math.floor((cam.y-vh)/TS),y1=Math.floor((cam.y+vh)/TS);
   drawGround(x0,y0,x1,y1);
+  drawBoats(x0,y0,x1,y1);
   drawBuildings(x0,y0,x1,y1);
   drawProps(x0,y0,x1,y1,false);
   drawPickups();
@@ -1503,6 +1607,7 @@ function drawGround(x0,y0,x1,y1){
   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
     const t=tileAt(tx,ty);if(t===2)continue;
     const px=tx*TS,py=ty*TS,mx=mod(tx,P),my=mod(ty,P),h1=hash(tx,ty,21);
+    if(t===5){drawWater(tx,ty,px,py);continue}
     if(t===0){
       ctx.fillStyle=h1<.5?'#34303f':'#322e3c';ctx.fillRect(px,py,TS,TS);
       ctx.fillStyle='rgba(255,255,255,.03)';ctx.fillRect(px+hash(tx,ty,23)*40,py+hash(tx,ty,24)*40,10,6);
@@ -1534,6 +1639,10 @@ function drawGround(x0,y0,x1,y1){
       if(tileAt(tx,ty-1)===0)ctx.fillRect(px,py,TS,3);
       if(tileAt(tx+1,ty)===0)ctx.fillRect(px+TS-3,py,3,TS);
       if(tileAt(tx-1,ty)===0)ctx.fillRect(px,py,3,TS);
+    }else if(t===3&&zoneAtTile(tx,ty)!==3){
+      const z=zoneAtTile(tx,ty);
+      if(z===2){ctx.fillStyle=h1<.5?'#5a9a63':'#528f5c';ctx.fillRect(px,py,TS,TS);ctx.fillStyle='rgba(30,90,70,.35)';ctx.fillRect(px+hash(tx,ty,81)*40,py+hash(tx,ty,82)*40,3,12);ctx.fillRect(px+hash(tx,ty,83)*40,py+hash(tx,ty,84)*40,3,9)}
+      else{ctx.fillStyle=h1<.5?'#79c46e':'#72bd68';ctx.fillRect(px,py,TS,TS);ctx.fillStyle='rgba(255,255,255,.1)';ctx.fillRect(px+hash(tx,ty,81)*40,py+hash(tx,ty,82)*40,8,2)}
     }else if(t===3){
       /* beach: warm sand, ripples, towels and umbrellas */
       ctx.fillStyle=(tx&1)?'#f3dba8':'#f0d8a3';ctx.fillRect(px,py,TS,TS);
@@ -1554,7 +1663,14 @@ function drawGround(x0,y0,x1,y1){
       if(mx%2===0){ctx.fillStyle='#ff9ad088';ctx.fillRect(px+2,py+8,2,40)}
       if(h1<.2){ctx.fillStyle='rgba(0,0,0,.16)';ctx.beginPath();ctx.ellipse(px+hash(tx,ty,29)*40+8,py+hash(tx,ty,30)*40+8,7,4,.5,0,6.2832);ctx.fill()}
     }
-    if(isSolid(tx-1,ty)){ctx.fillStyle='rgba(60,20,90,.2)';ctx.fillRect(px,py,12,TS)}
+    if(t!==3){
+      ctx.fillStyle='#f4ece6';
+      if(tileAt(tx,ty-1)===5){ctx.fillRect(px,py,TS,4);ctx.fillStyle='#c9bdb6';ctx.fillRect(px,py+4,TS,1)}
+      if(tileAt(tx,ty+1)===5){ctx.fillStyle='#f4ece6';ctx.fillRect(px,py+TS-4,TS,4)}
+      if(tileAt(tx-1,ty)===5){ctx.fillStyle='#f4ece6';ctx.fillRect(px,py,4,TS)}
+      if(tileAt(tx+1,ty)===5){ctx.fillStyle='#f4ece6';ctx.fillRect(px+TS-4,py,4,TS)}
+    }
+    if(isBld(tx-1,ty)){ctx.fillStyle='rgba(60,20,90,.2)';ctx.fillRect(px,py,12,TS)}
   }
   for(const m of marks){
     ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.a);ctx.globalAlpha=clamp(m.l/m.m,0,1)*.5;
@@ -1566,9 +1682,9 @@ function drawGround(x0,y0,x1,y1){
 /* art deco rooftops: pastel slabs with neon edge trim, pools, planters and glowing signs */
 function drawBuildings(x0,y0,x1,y1){
   for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){
-    if(!isSolid(tx,ty))continue;
+    if(!isBld(tx,ty))continue;
     const px=tx*TS,py=ty*TS,r=roofOf(tx,ty),hv=hash(tx,ty,12),bx=Math.floor(tx/P),by=Math.floor(ty/P);
-    const eL=isSolid(tx-1,ty)?0:3,eR=isSolid(tx+1,ty)?0:3,eT=isSolid(tx,ty-1)?0:3,eB=isSolid(tx,ty+1)?0:3;
+    const eL=isBld(tx-1,ty)?0:3,eR=isBld(tx+1,ty)?0:3,eT=isBld(tx,ty-1)?0:3,eB=isBld(tx,ty+1)?0:3;
     const neon=NEON[(hash(bx,by,31)*3)|0];
     if(eR){ctx.fillStyle='rgba(60,20,90,.25)';ctx.fillRect(px+TS,py+6,14,TS)}
     ctx.fillStyle=shade(r.c,.3);ctx.fillRect(px,py,TS,TS);
@@ -1597,8 +1713,8 @@ function drawBuildings(x0,y0,x1,y1){
     }else if(hv<.44){ /* sun deck stripes */
       for(let i=0;i<5;i++){ctx.fillStyle=i&1?'#fff6ee':NEON[(hash(bx,by,38)*3)|0];ctx.fillRect(px+8,py+10+i*7,40,6)}
     }
-    if(!isSolid(tx,ty+1)){
-      const aw=hash(bx,by,24)<.6&&r.h>=14,sign=!aw&&hash(tx,ty,26)<.22&&r.h>=14;
+    if(!isBld(tx,ty+1)){
+      const tall=r.h>=30,aw=!tall&&hash(bx,by,24)<.6&&r.h>=14,sign=!tall&&!aw&&hash(tx,ty,26)<.22&&r.h>=14;
       ctx.fillStyle=shade(r.c,-.38);ctx.fillRect(px,py+TS,TS,r.h);
       ctx.fillStyle=shade(r.c,-.2);ctx.fillRect(px,py+TS,TS,3);
       ctx.fillStyle='rgba(60,20,90,.22)';ctx.fillRect(px,py+TS+r.h,TS,9);
@@ -1610,6 +1726,13 @@ function drawBuildings(x0,y0,x1,y1){
         ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.fillText(w,px+TS/2,py+TS+Math.min(r.h-3,15));
         ctx.strokeStyle=c;ctx.lineWidth=1;ctx.strokeText(w,px+TS/2,py+TS+Math.min(r.h-3,15));
         neonGlow(px+TS/2,py+TS+r.h/2,34,.5);
+      }else if(tall){
+        const rows=Math.floor((r.h-6)/10);
+        for(let j=0;j<rows;j++)for(let i=0;i<4;i++){
+          const lit=hash(tx*4+i,ty*9+j,13)<.45;
+          ctx.fillStyle=lit?'#fff2b8':'rgba(30,20,70,.55)';ctx.fillRect(px+4+i*13.5,py+TS+4+j*10,9,6);
+        }
+        ctx.fillStyle='rgba(255,255,255,.22)';ctx.fillRect(px,py+TS+3,TS,2);
       }else{
         const wh=Math.max(3,r.h-(aw?15:8));
         for(let i=0;i<4;i++){
@@ -1678,6 +1801,65 @@ function miamiLight(){
   g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.45,W/2,H/2,Math.max(W,H)*.78);
   g.addColorStop(0,'rgba(40,10,80,0)');g.addColorStop(1,'rgba(40,10,80,.38)');
   ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+}
+
+/* ---- water, foam, glitter and boats ---- */
+function drawWater(tx,ty,px,py){
+  const z=zoneAtTile(tx,ty),bx=Math.floor(tx/P);
+  const nL=tileAt(tx-1,ty)!==5,nR=tileAt(tx+1,ty)!==5,nU=tileAt(tx,ty-1)!==5,nD=tileAt(tx,ty+1)!==5;
+  const near=nL||nR||nU||nD;
+  const shallow=near||tileAt(tx-2,ty)!==5||tileAt(tx+2,ty)!==5||tileAt(tx,ty-2)!==5||tileAt(tx,ty+2)!==5;
+  let base;
+  if(z===2)base=hash(tx,ty,85)<.5?'#3f8f86':'#3a8680';
+  else if(z===1)base=near?'#47d6d2':shallow?'#2fc4d0':'#25a9cf';
+  else base=near?'#4fe3da':shallow?'#2fc2dc':(bx>=29?'#1a6fd0':'#2086d6');
+  ctx.fillStyle=base;ctx.fillRect(px,py,TS,TS);
+  const w=tNow*(z===2?2:10),hs=hash(tx,ty,70);
+  if(z!==2){
+    ctx.fillStyle='rgba(255,255,255,.16)';
+    const ox=((hs*TS+w)%TS+TS)%TS;ctx.fillRect(px+ox,py+10+hs*20,14,2);
+    ctx.fillRect(px+((ox+28)%TS),py+38-hs*10,10,2);
+    if(hash(tx,ty,71)>.82&&Math.sin(tNow*3+hs*40)>.6){ctx.fillStyle='rgba(255,214,236,.9)';ctx.fillRect(px+hs*44+4,py+hash(tx,ty,72)*44+4,3,3)}
+  }else{ctx.fillStyle='rgba(20,60,50,.35)';ctx.fillRect(px+hs*40,py+hash(tx,ty,73)*40,6,3)}
+  ctx.fillStyle='rgba(255,255,255,.7)';
+  const f=2+Math.sin(tNow*2+tx*.7+ty*.5)*1.5+1.5;
+  if(nU)ctx.fillRect(px,py,TS,f);
+  if(nD)ctx.fillRect(px,py+TS-f,TS,f);
+  if(nL)ctx.fillRect(px,py,f,TS);
+  if(nR)ctx.fillRect(px+TS-f,py,f,TS);
+}
+function drawBoat(x,y,a,k,hv){
+  ctx.save();ctx.translate(x,y);ctx.rotate(a);
+  ctx.fillStyle='rgba(255,255,255,.35)';ctx.beginPath();ctx.ellipse(-30,0,26,6,0,0,6.2832);ctx.fill();
+  if(k===0){
+    ctx.fillStyle='rgba(0,40,80,.25)';ctx.beginPath();ctx.ellipse(3,4,22,9,0,0,6.2832);ctx.fill();
+    ctx.fillStyle='#fff6ee';ctx.beginPath();ctx.moveTo(24,0);ctx.lineTo(8,-9);ctx.lineTo(-20,-8);ctx.lineTo(-20,8);ctx.lineTo(8,9);ctx.closePath();ctx.fill();
+    ctx.fillStyle=NEON[(hv*3)|0];ctx.fillRect(-4,-5,12,10);ctx.fillStyle='#37f2ff';ctx.fillRect(-8,-4,5,8);
+  }else if(k===1){
+    ctx.fillStyle='rgba(0,40,80,.25)';ctx.beginPath();ctx.ellipse(3,5,26,9,0,0,6.2832);ctx.fill();
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(30,0);ctx.lineTo(10,-8);ctx.lineTo(-24,-7);ctx.lineTo(-24,7);ctx.lineTo(10,8);ctx.closePath();ctx.fill();
+    ctx.fillStyle=NEON[(hv*3)|0];ctx.fillRect(-24,-2,54,3);
+    ctx.fillStyle='#fff6ee';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-18,-20);ctx.lineTo(-18,0);ctx.closePath();ctx.fill();
+  }else{
+    ctx.fillStyle='rgba(0,40,80,.28)';ctx.beginPath();ctx.ellipse(6,10,120,22,0,0,6.2832);ctx.fill();
+    ctx.fillStyle='#fffaf5';ctx.beginPath();ctx.moveTo(130,0);ctx.lineTo(100,-22);ctx.lineTo(-120,-22);ctx.lineTo(-120,22);ctx.lineTo(100,22);ctx.closePath();ctx.fill();
+    ctx.fillStyle='#ff3fa4';ctx.fillRect(-120,-4,230,5);
+    for(let i=0;i<9;i++){ctx.fillStyle='#fff';ctx.fillRect(-100+i*24,-14,18,28);ctx.fillStyle='#37f2ff';ctx.fillRect(-98+i*24,-10,14,5)}
+    ctx.fillStyle='#ffd23f';ctx.fillRect(-20,-8,18,16);
+  }
+  ctx.restore();
+}
+function drawBoats(x0,y0,x1,y1){
+  const C=14;
+  for(let cy=Math.floor(y0/C)-1;cy<=Math.floor(y1/C)+1;cy++)for(let cx=Math.floor(x0/C)-1;cx<=Math.floor(x1/C)+1;cx++){
+    const hv=hash(cx,cy,90);if(hv>.28)continue;
+    const k=hv<.02?2:hv<.1?1:0,a=hash(cx,cy,91)<.5?0:Math.PI,sp=k===2?6:k===1?14:30;
+    const bx0=(cx+.5)*C*TS,by0=(cy+hash(cx,cy,92))*C*TS;
+    const x=bx0+Math.cos(a)*((tNow*sp)%160-80),y=by0+Math.sin(tNow*.5+hv*20)*8;
+    if(tileAt(Math.floor(x/TS),Math.floor(y/TS))!==5||tileAt(Math.floor((x+90)/TS),Math.floor(y/TS))!==5||tileAt(Math.floor((x-90)/TS),Math.floor(y/TS))!==5)continue;
+    if(zoneAtTile(Math.floor(x/TS),Math.floor(y/TS))===2)continue;
+    drawBoat(x,y,a,k,hash(cx,cy,93));
+  }
 }
 /* ---------- character skins and the detailed person renderer ---------- */
 let skinSel='rookie';
@@ -1876,7 +2058,7 @@ function updateBullets(dt){
     let gone=b.l<=0;
     if(b.rocket&&Math.random()<.8)parts.push({x:b.x,y:b.y,vx:rnd(-15,15),vy:rnd(-15,15),l:.5,m:.5,c:'#aaa',s:4,k:1});
     if(b.gren){const f=Math.exp(-1.3*dt);b.vx*=f;b.vy*=f}
-    if(!gone&&!b.air&&solidAtPx(b.x,b.y)){gone=true;if(!b.flame)puff(x0,y0,3,'#ffd23f',90,.15,2)}
+    if(!gone&&!b.air&&tileAt(Math.floor(b.x/TS),Math.floor(b.y/TS))===2){gone=true;if(!b.flame)puff(x0,y0,3,'#ffd23f',90,.15,2)}
     if(!gone&&b.own==='p'){
       const hs=b.hs||(b.hs=new Set());
       for(let j=peds.length-1;j>=0;j--){
@@ -2532,13 +2714,58 @@ function renderLoadout(){
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;sfx('pop');buildMenu()}));
 buildMenu();
+/* ---------- district toast and the big Miami map ---------- */
+(function(){
+  const st=document.createElement('style');
+  st.textContent='#district{position:fixed;left:50%;top:14%;transform:translateX(-50%);font:28px Bungee,Impact,sans-serif;letter-spacing:.06em;color:#fff;text-shadow:0 0 14px #ff3fa4,0 0 28px #37f2ff,0 3px 0 #1b1033;opacity:0;pointer-events:none;transition:opacity .6s;z-index:30;white-space:nowrap}#district.on{opacity:1}#bigmap{position:fixed;inset:0;background:rgba(20,8,40,.88);z-index:40;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}#bigmap canvas{width:min(94vw,calc(88vh*1.133));image-rendering:pixelated;border:3px solid #ff3fa4;border-radius:8px;box-shadow:0 0 30px #ff3fa488}#bigmap b{font:14px Bungee,sans-serif;color:#fff}';
+  document.head.appendChild(st);
+  const d=document.createElement('div');d.id='district';document.body.appendChild(d);
+  const bm=document.createElement('div');bm.id='bigmap';bm.hidden=true;
+  bm.innerHTML='<b>MIAMI MAP · TAB TO CLOSE</b><canvas id="bmc" width="'+MAPW*P+'" height="'+MAPH*P+'"></canvas>';document.body.appendChild(bm);
+  const cv=bm.querySelector('canvas'),g=cv.getContext('2d');
+  let cache=null,cacheSeed=-1,lastName='',tOff=0;
+  const LAB=[['EVERGLADES',1.5,14],['OVERTOWN',8,3],['WYNWOOD',15,3.5],['DOWNTOWN',15.5,11],['BRICKELL',15.5,17],['LITTLE HAVANA',8.5,12],['CORAL GABLES',4.5,22],['COCONUT GROVE',13,25],['BISCAYNE BAY',21,6],['SOUTH BEACH',25.8,18],['MID-BEACH',25.8,8],['NORTH BEACH',25.8,2],['KEY BISCAYNE',25.8,26],['ATLANTIC',31,14]];
+  function build(){
+    const W=MAPW*P,H=MAPH*P,im=g.createImageData(W,H);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const t=tileAt(x,y),z=zoneAtTile(x,y);let c;
+      if(t===5)c=z===2?[63,143,134]:z===1?[47,196,208]:[27,116,207];
+      else if(t===0)c=[90,84,110];else if(t===1)c=[222,200,190];else if(t===2)c=z===5||z===6?[150,190,240]:[236,140,190];
+      else if(t===3)c=z===3?[240,216,163]:z===2?[82,143,92]:[121,196,110];else c=[107,100,120];
+      const i=(y*W+x)*4;im.data[i]=c[0];im.data[i+1]=c[1];im.data[i+2]=c[2];im.data[i+3]=255;
+    }
+    cache=im;cacheSeed=SEED;
+  }
+  function draw(){
+    if(cacheSeed!==SEED)build();
+    g.putImageData(cache,0,0);
+    g.lineJoin='round';g.font='bold 9px Rubik,sans-serif';g.textAlign='center';
+    for(const l of LAB){g.lineWidth=3;g.strokeStyle='#1b1033';g.strokeText(l[0],l[1]*P,l[2]*P);g.fillStyle='#fff';g.fillText(l[0],l[1]*P,l[2]*P)}
+    for(const c of cars)if(c.kind==='cop'||c.kind==='swat'||c.kind==='tank'){g.fillStyle=Math.floor(tNow*4)%2?'#ff4d4d':'#4a8cff';g.fillRect(c.x/TS-1.5,c.y/TS-1.5,3,3)}
+    const e=player.car||player,px=e.x/TS,py=e.y/TS;
+    g.save();g.translate(px,py);g.rotate(player.car?player.car.a:player.a);g.fillStyle='#ffd23f';g.strokeStyle='#1b1033';g.lineWidth=1.5;
+    g.beginPath();g.moveTo(8,0);g.lineTo(-5,-5);g.lineTo(-5,5);g.closePath();g.fill();g.stroke();g.restore();
+  }
+  window.toggleBigMap=function(){if(state!=='play'){bm.hidden=true;return}bm.hidden=!bm.hidden;if(!bm.hidden)draw()};
+  addEventListener('keydown',e=>{if(e.code==='Tab'){e.preventDefault();window.toggleBigMap()}});
+  const rd=document.getElementById('radar');if(rd){rd.style.pointerEvents='auto';rd.addEventListener('click',()=>window.toggleBigMap())}
+  bm.addEventListener('click',()=>{bm.hidden=true});
+  window.updateMapUi=function(){
+    const n=districtAt(player.x,player.y);
+    if(n!==lastName){lastName=n;d.textContent=n;d.classList.add('on');clearTimeout(tOff);tOff=setTimeout(()=>d.classList.remove('on'),2200)}
+    if(!bm.hidden&&Math.floor(tNow*5)!==window._bmT){window._bmT=Math.floor(tNow*5);draw()}
+  };
+  window.hideBigMap=function(){bm.hidden=true;lastName=''};
+})();
 /* ---------- rounds and main loop ---------- */
-let screenShown=true;
+let screenShown=true,menuBase={x:0,y:0};
 function newWorld(demo){
   SEED=(Math.random()*1e9)|0;resetWorld();
   cars.length=0;peds.length=0;bullets.length=0;parts.length=0;pickups.length=0;texts.length=0;boomQ.length=0;marks.length=0;combo=0;comboT=0;paused=false;runT=0;
   runKills=0;runHelis=0;helis.length=0;dyn.length=0;spikeT=10;blockT=16;heliT=6;heat=0;level=0;earned=0;chaos=0;cash=0;calm=0;hurtFlash=0;crateT=6;copT=1.5;ambT=0;
-  const ox=(((Math.random()*40)|0)-20)*P*TS,oy=(((Math.random()*40)|0)-20)*P*TS;
+  let sbx=demo?15:6+((Math.random()*12)|0),sby=demo?9:4+((Math.random()*22)|0);
+  while(zoneAt(sbx,sby)<4||zoneAt(sbx,sby)>11){sbx=6+((Math.random()*12)|0);sby=4+((Math.random()*22)|0)}
+  const ox=sbx*P*TS,oy=sby*P*TS;menuBase={x:ox+5*P*TS*.5+TS*5,y:oy+TS*5.5};
   const g=selCar(),car=mkCar(g.type,ox+2.25*TS,oy+5.5*TS,-Math.PI/2,'parked',g.color);
   player=mkPlayer(ox+3.5*TS+6,oy+5.5*TS);player.a=Math.PI;player.aim=Math.PI;applyLoadout(player);
   cam.x=player.x;cam.y=player.y;cam.z=zBase*1.2;cam.shake=0;
@@ -2555,11 +2782,11 @@ function startRound(){
   $('screen').hidden=true;$('hud').hidden=false;
   addText(player.x,player.y-34,'HIJACK IT!','#ffd23f',22);
   const tip=$('tip');
-  tip.textContent=isTouch?'Left stick steers. Hold FIRE to shoot. Tap E near people to rob them. Q swaps guns. Cops get tougher as your stars climb.':'WASD to drive, mouse to aim and shoot. Press E near people to rob them. Hold Space to drift. Q swaps guns. Cops get tougher as your stars climb.';
+  tip.textContent=isTouch?'Left stick steers. Hold FIRE to shoot. Tap E near people to rob them. Q swaps guns. Tab opens the Miami map. Cops get tougher as your stars climb.':'WASD to drive, mouse to aim and shoot. Press E near people to rob them. Hold Space to drift. Q swaps guns. Tab opens the map. Cops get tougher as your stars climb.';
   tip.hidden=false;clearTimeout(tipT);tipT=setTimeout(()=>{tip.hidden=true},10000);
 }
 function die(){
-  state='dead';deadT=0;screenShown=false;paused=false;
+  if(window.hideBigMap)hideBigMap();state='dead';deadT=0;screenShown=false;paused=false;
   puff(player.x,player.y,16,'#ffffff',160,.6,5);sfx('boom');cam.shake=.5;
   const fresh=earned>best;
   best=Math.max(best,earned);
@@ -2601,7 +2828,7 @@ function update(dt){
   for(let i=marks.length-1;i>=0;i--){marks[i].l-=dt;if(marks[i].l<=0)marks.splice(i,1)}
   for(let i=texts.length-1;i>=0;i--){const t=texts[i];t.l-=dt;t.y-=28*dt;if(t.l<=0)texts.splice(i,1)}
   hurtFlash=Math.max(0,hurtFlash-dt);
-  if(state==='menu'){cam.x+=45*dt;cam.y+=12*dt;cam.z=zBase*.9;player.x=cam.x;player.y=cam.y}
+  if(state==='menu'){cam.x=menuBase.x+Math.sin(tNow*.05)*1500;cam.y=menuBase.y+Math.cos(tNow*.035)*420;cam.z=zBase*.9;player.x=cam.x;player.y=cam.y}
   else updateCamera(dt);
   engineSound(play&&!!player.car,player.car?carSpeed(player.car):0);
 }
@@ -2610,7 +2837,7 @@ function frame(ts){
   const dt=Math.min(.033,(ts-lastT)/1000||.016);lastT=ts;tNow+=dt;
   if(!paused)update(dt);
   render();
-  if(state==='play'){updateHud();drawRadar();updateCombo()}else if(!$('screen').hidden)tickPreview();
+  if(state==='play'){updateHud();drawRadar();updateCombo();updateMapUi()}else if(!$('screen').hidden)tickPreview();
   const ttl=state==='play'?'Havoc Streets \u00b7 '+earned+'\u2605':'Havoc Streets';
   if(hc.ttl!==ttl){hc.ttl=ttl;document.title=ttl}
   $('pausebox').hidden=!(paused&&state==='play');
