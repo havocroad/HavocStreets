@@ -210,7 +210,7 @@ button#go:active{box-shadow:0 2px 0 #a3194f}
         <div class="mhr"><button type="button" class="acct" id="acct" hidden>LOG IN</button><div class="wallet"><span>GARAGE FUNDS</span><b id="wallet">$0</b></div></div>
       </div>
       <p id="sdesc">Welcome to Miami. Hijack a car, rob the locals and wreck the strip at sunset. Every run pays out. Spend it on cars, characters and guns.</p>
-      <div id="chips"><span>E · CARJACK</span><span>N · RADIO</span><span>TAB · MAP</span><span>SPACE · DRIFT</span><span>Q · SWAP GUN</span><span>FAST DAY / NIGHT</span><span>3 MISSIONS PER ROUND</span></div>
+      <div id="chips"><span>E · CARJACK</span><span>N · RADIO</span><span>TAB · MAP</span><span>SPACE · DRIFT</span><span>Q · SWAP GUN</span><span>FAST DAY / NIGHT</span><span>STREET RACES</span><span>CAR UPGRADES</span><span>3 MISSIONS PER ROUND</span></div>
       <div id="payout" hidden>
         <div class="ptitle" id="ptitle">RUN PAYOUT</div>
         <div class="prow"><span>Loot collected</span><b id="pLoot">$0</b></div>
@@ -1323,7 +1323,7 @@ function render(){
   drawGround(x0,y0,x1,y1);
   drawBoats(x0,y0,x1,y1);
   drawBuildings(x0,y0,x1,y1);
-  drawLandmarks(x0,y0,x1,y1);drawLights(x0,y0,x1,y1);if(mpOn)drawPeer();
+  drawLandmarks(x0,y0,x1,y1);drawLights(x0,y0,x1,y1);drawRace();if(mpOn)drawPeer();
   drawProps(x0,y0,x1,y1,false);
   drawPickups();
   for(const c of cars)if(c.wreck)drawCar(c);
@@ -3014,6 +3014,7 @@ function drawLights(x0,y0,x1,y1){
 /* civilian cars obey the lights */
 const _aiCivBase=aiCiv;
 aiCiv=function(c,dt){
+  if(c.racer){racerAI(c,dt);return}
   _aiCivBase(c,dt);
   if(c.panic>0)return;
   const vx=c.dir===0?1:c.dir===2?-1:0,vy=c.dir===1?1:c.dir===3?-1:0;
@@ -3095,7 +3096,7 @@ function startHeist(){
   toast('CASH TRUCK CRASHED AT '+l.n);
 }
 function updateExtras(dt){
-  updateDrift(dt);if(mpOn){mpTick(dt);return}
+  updateRace(dt);updateDrift(dt);if(mpOn){mpTick(dt);return}
   if(heist){heist.t-=dt;if(heist.t<=0)heist=null}
   else{heistT-=dt;if(heistT<=0){heistT=70+Math.random()*40;startHeist()}}
 }
@@ -3120,6 +3121,7 @@ function drawRadar(){
     rctx.fillStyle=col;rctx.strokeStyle='#1b1033';rctx.lineWidth=2;rctx.beginPath();rctx.arc(C+dx,C+dy,rad,0,6.2832);rctx.fill();rctx.stroke();
   };
   for(const l of LM){const x=(l.bx+.5)*P*TS,y=(l.by+.5)*P*TS;if(Math.hypot(x-px,y-py)*sc<C+20)dot(x,y,'#ffffff',4)}
+  for(const r of RACES)dot(rX0(r),rY(r),'#37f2ff',5);
   if(mpOn&&mpPeer)dot(mpPeer.x,mpPeer.y,'#37f2ff',7);
   if(heist)dot(heist.x,heist.y,flashB?'#ffd23f':'#ff9a3c',8);
   for(const k of pickups)if(k.t==='crate')dot(k.x,k.y,'#ffd23f',6);
@@ -3323,6 +3325,118 @@ function mpLeave(){
   newWorld(true);if(typeof buildMenu==='function')buildMenu();
 }
 mpBuildUi();
+/* ---------- car upgrades and street races ---------- */
+let upg={};
+const UPS=[{k:'eng',n:'ENGINE',d:'+7% top speed per level'},{k:'acc',n:'TURBO',d:'+12% acceleration per level'},{k:'arm',n:'ARMOR',d:'+18% durability per level'}];
+function upLv(id,k){return(upg[id]&&upg[id][k])||0}
+function upPrice(g,k){const lv=upLv(g.id,k);return Math.round(Math.max(350,g.price*.14)*(lv+1)*(lv+1)/1)}
+const _saveObjU=saveObj;
+saveObj=function(){const o=_saveObjU();o.upg=upg;return o};
+const _loadGarageU=loadGarage;
+loadGarage=function(){_loadGarageU();try{const j=localStorage.getItem('havoc-save2');if(j){const s=JSON.parse(j);if(s&&s.upg&&typeof s.upg==='object')upg=s.upg}}catch(e){}};
+const _renderDetailU=renderDetail;
+renderDetail=function(){
+  _renderDetailU();
+  if(tab!=='car')return;
+  const g=GARAGE.find(x=>x.id===view.car)||GARAGE[0];if(!owned.includes(g.id))return;
+  const d=$('detail');let box=document.createElement('div');box.className='upbox';
+  box.innerHTML='<div class="uph">UPGRADES</div>';
+  for(const u of UPS){
+    const lv=upLv(g.id,u.k),row=document.createElement('div');row.className='uprow';
+    let pips='';for(let i=0;i<3;i++)pips+='<i class="'+(i<lv?'on':'')+'"></i>';
+    row.innerHTML='<div class="upn"><b>'+u.n+'</b><span>'+u.d+'</span></div><div class="pips">'+pips+'</div>';
+    const b=document.createElement('button');b.type='button';b.className='upb';
+    if(lv>=3){b.textContent='MAX';b.disabled=true}
+    else{const p=upPrice(g,u.k);b.textContent=money(p);b.disabled=wallet<p;
+      b.onclick=()=>{if(wallet<p)return;wallet-=p;upg[g.id]=upg[g.id]||{};upg[g.id][u.k]=lv+1;saveGarage();sfx('star');buildMenu()}}
+    row.appendChild(b);box.appendChild(row);
+  }
+  d.appendChild(box);
+};
+function applyUpgrades(c,id){
+  const e=upLv(id,'eng'),a=upLv(id,'acc'),r=upLv(id,'arm');
+  c.spdMul=1+.07*e;c.accMul=1+.12*a;c.maxhp=Math.round(c.maxhp*(1+.18*r));c.hp=c.maxhp;
+}
+const _driveCarU=driveCar;
+driveCar=function(c,dt){
+  _driveCarU(c,dt);
+  if(c.accMul>1&&c.thr>0&&c.drv==='player'){const vt=VT[c.type],f=vt.acc*(c.accMul-1)*c.thr*dt;c.vx+=Math.cos(c.a)*f;c.vy+=Math.sin(c.a)*f}
+};
+const _newWorldU=newWorld;
+newWorld=function(d){_newWorldU(d);race=null;if(!d&&player&&player.enterCar&&!mpOn)applyUpgrades(player.enterCar,selId)};
+
+/* ----- street races: three routes across the bay ----- */
+const RACES=[{n:'MACARTHUR SPRINT',by:10,bx0:14,bx1:27,prize:500},{n:'VENETIAN DASH',by:18,bx0:13,bx1:27,prize:600},{n:'JULIA TUTTLE RUN',by:3,bx0:12,bx1:27,prize:700}];
+let race=null,raceHud=null;
+const rY=r=>(r.by*P+2.25)*TS,rX0=r=>(r.bx0*P+6)*TS,rX1=r=>(r.bx1*P+5)*TS;
+function startRace(r){
+  const c=player.car;if(!c)return;
+  race={r:r,st:'count',cd:3.2,t:0,cp:0,rivals:[],done:[],place:0};
+  c.x=rX0(r);c.y=rY(r);c.a=0;c.vx=c.vy=0;c.hp=Math.max(c.hp,c.maxhp*.5);
+  const cols=['#ff3fa4','#37f2ff','#ffd23f'],ys=[rY(r)-30,rY(r)+30];
+  for(let i=0;i<2;i++){
+    const k=mkCar('sport',rX0(r)-70-i*10,ys[i],0,'civ',cols[i]);k.racer=true;k.skill=.85+Math.random()*.15;race.rivals.push(k);
+  }
+  toast(r.n+' · GET READY');
+}
+function racerAI(c,dt){
+  const r=race&&race.r;if(!r){c.racer=false;return}
+  if(race.st==='count'){c.thr=0;c.st=0;c.hb=true;return}
+  c.hb=false;
+  if(c.rev>0){c.rev-=dt;c.thr=-1;c.st=-c.avoidSide;return}
+  const tx=Math.min(rX1(r)+300,c.x+260),pc=player.car,gap=pc?pc.x-c.x:0;
+  c.spdMul=(1.02+(gap>300?.12:gap<-300?-.1:0))*c.skill;
+  steerToward(c,tx,c.y<rY(r)?rY(r)-30:rY(r)+30,1);stuckCheck(c,dt);
+}
+function raceFmt(t){return t.toFixed(1)}
+function raceEnd(msg){
+  if(race)for(const k of race.rivals){k.racer=false;k.drv='ai';k.kind='civ'}
+  race=null;if(raceHud)raceHud.style.display='none';if(msg)toast(msg);
+}
+function updateRace(dt){
+  if(!raceHud){raceHud=document.createElement('div');raceHud.id='raceHud';document.body.appendChild(raceHud)}
+  if(!race){
+    const c=player.car;if(!c||mpOn||state!=='play'){raceHud.style.display='none';return}
+    for(const r of RACES){if(Math.hypot(c.x-rX0(r),c.y-rY(r))<64&&race===null){startRace(r);break}}
+    return;
+  }
+  const r=race.r,c=player.car;
+  if(!c||c.wreck){raceEnd('RACE FAILED');return}
+  if(race.st==='count'){
+    c.x=rX0(r);c.y=rY(r);c.vx=c.vy=0;c.a=0;
+    const n=Math.ceil(race.cd);race.cd-=dt;
+    if(Math.ceil(race.cd)!==n&&race.cd>0)toast(String(Math.ceil(race.cd)));
+    if(race.cd<=0){race.st='go';toast('GO!');sfx('star')}
+  }else{
+    race.t+=dt;
+    for(const k of race.rivals)if(!race.done.includes(k)&&k.x>rX1(r)){race.done.push(k)}
+    const pos=1+race.rivals.filter(k=>k.x>c.x).length;race.pos=pos;
+    if(c.x>rX1(r)){
+      const place=1+race.done.length,prize=Math.round(r.prize*(place===1?1:place===2?.5:.2));
+      cash+=prize;chaos+=Math.round(prize/2);addText(c.x,c.y-40,'RACE $'+prize,'#ffd23f',22);
+      raceEnd(place===1?'YOU WON  +$'+prize:'PLACE '+place+'  +$'+prize);return;
+    }
+    if(race.t>120||Math.abs(c.y-rY(r))>900){raceEnd('RACE ABORTED');return}
+  }
+  raceHud.style.display='block';
+  raceHud.innerHTML=r.n+' &nbsp;·&nbsp; <b>'+raceFmt(race.t)+'s</b> &nbsp;·&nbsp; POS <b>'+(race.pos||1)+'/3</b>';
+}
+function drawRace(){
+  const tt=tNow;
+  for(const r of RACES){
+    const x=rX0(r),y=rY(r);
+    ctx.save();
+    ctx.strokeStyle='#37f2ff';ctx.lineWidth=5;ctx.globalAlpha=.6+.3*Math.sin(tt*4);ctx.beginPath();ctx.arc(x,y,48,0,6.2832);ctx.stroke();
+    ctx.globalAlpha=1;ctx.fillStyle='#ff3fa4';ctx.beginPath();ctx.arc(x,y,6,0,6.2832);ctx.fill();
+    ctx.font='14px Bungee,Impact,sans-serif';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#1b1033';
+    ctx.strokeText('RACE · '+r.n,x,y-62);ctx.fillStyle='#fff';ctx.fillText('RACE · '+r.n,x,y-62);
+    ctx.fillStyle='#ffd23f';ctx.fillText('$'+r.prize,x,y-46);
+    const fx=rX1(r),fy=rY(r);
+    for(let i=0;i<6;i++)for(let j=0;j<2;j++){ctx.fillStyle=(i+j)&1?'#fff':'#1b1033';ctx.fillRect(fx+j*12,fy-72+i*24,12,24)}
+    ctx.restore();
+  }
+}
+(function(){const s=document.createElement('style');s.textContent='#raceHud{position:fixed;left:50%;top:104px;transform:translateX(-50%);font:700 13px Rubik,sans-serif;letter-spacing:.12em;color:#fff;background:#1b1033cc;border:1px solid #ffd23f;border-radius:99px;padding:6px 16px;z-index:22;display:none;white-space:nowrap}#raceHud b{color:#ffd23f}.upbox{margin-top:12px;border-top:1px solid #ffffff22;padding-top:10px}.uph{font:11px Bungee,sans-serif;letter-spacing:.14em;color:#ffd23f;margin-bottom:6px}.uprow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px}.upn{flex:1;min-width:0}.upn b{display:block;letter-spacing:.1em}.upn span{opacity:.7;font-size:11px}.pips{display:flex;gap:3px}.pips i{width:12px;height:12px;border-radius:3px;background:#ffffff22}.pips i.on{background:#3df5a0}.upb{font:700 12px Rubik,sans-serif;border:0;border-radius:8px;padding:7px 10px;background:#ff3fa4;color:#fff;cursor:pointer;min-width:78px}.upb:disabled{background:#ffffff1a;color:#ffffff88;cursor:default}';document.head.appendChild(s)})();
 /* ---------- rounds and main loop ---------- */
 let mpForce=null,screenShown=true,menuBase={x:0,y:0};
 function newWorldBase(demo){
