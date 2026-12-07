@@ -182,6 +182,7 @@ button#go:active{box-shadow:0 2px 0 #a3194f}
 .tab[aria-selected=true]{background:linear-gradient(#ffe45e,#ffb347);border-color:#ffe45e}
 .gcard.view{border-color:#ff4fa3;background:#ff4fa31f}
 @media (prefers-reduced-motion:reduce){.stars.hot span.on{animation:none}}
+#chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}#chips span{font:700 10px Rubik,sans-serif;letter-spacing:.12em;color:#37f2ff;border:1px solid #37f2ff66;border-radius:99px;padding:4px 10px;background:#1b103355;text-shadow:0 0 8px #37f2ff}
 </style>
 <div id="game">
   <canvas id="c" aria-label="Havoc Streets game"></canvas>
@@ -209,6 +210,7 @@ button#go:active{box-shadow:0 2px 0 #a3194f}
         <div class="mhr"><button type="button" class="acct" id="acct" hidden>LOG IN</button><div class="wallet"><span>GARAGE FUNDS</span><b id="wallet">$0</b></div></div>
       </div>
       <p id="sdesc">Welcome to Miami. Hijack a car, rob the locals and wreck the strip at sunset. Every run pays out. Spend it on cars, characters and guns.</p>
+      <div id="chips"><span>E · CARJACK</span><span>N · RADIO</span><span>TAB · MAP</span><span>Q · SWAP GUN</span><span>FAST DAY / NIGHT</span><span>3 MISSIONS PER ROUND</span></div>
       <div id="payout" hidden>
         <div class="ptitle" id="ptitle">RUN PAYOUT</div>
         <div class="prow"><span>Loot collected</span><b id="pLoot">$0</b></div>
@@ -746,7 +748,7 @@ function killPed(p,byP){
   sfx('pop');
   if(!p.cop)dropCash(p.x,p.y,(p.cash*.4)|0);
   if(byP){
-    runKills++;
+    runKills++;if(player&&player.weapon)wKills[player.weapon]=(wKills[player.weapon]||0)+1;
     if(p.cop){
       crime(25,'COP DOWN +250',p.x,p.y-12);
       if(Math.random()<.45)pickups.push({x:p.x,y:p.y,vx:0,vy:0,t:'health',v:35,age:0});
@@ -1197,6 +1199,7 @@ function doAct(){
   else if(a.t==='enter')beginEnter(a.o,.35);
   else if(a.t==='jack'){
     const c=a.o,law=c.kind==='cop'||c.kind==='swat';
+    runJacks++;stats.jacks=(stats.jacks||0)+1;
     c.drv=null;
     const sx=c.x+Math.cos(c.a-Math.PI/2)*30,sy=c.y+Math.sin(c.a-Math.PI/2)*30;
     const d=law?mkCop(sx,sy):mkPed(sx,sy);
@@ -1788,7 +1791,7 @@ function drawProps(x0,y0,x1,y1,trees){
 }
 
 /* the sunset: warm-to-violet tint over everything, a hot glow from the sun side, and dusky corners */
-function miamiLight(){
+function miamiLightBase(){
   ctx.globalCompositeOperation='multiply';
   let g=ctx.createLinearGradient(0,0,W,H);
   g.addColorStop(0,'#ffd9b8');g.addColorStop(.5,'#ffc2dc');g.addColorStop(1,'#c9a9f2');
@@ -2757,9 +2760,142 @@ buildMenu();
   };
   window.hideBigMap=function(){bm.hidden=true;lastName=''};
 })();
+/* ---------- day/night, radio, missions, carjack counter ---------- */
+let wKills={},runJacks=0,missions=[],DAYLEN=100;
+/* ===== night cycle: a full day is 100 seconds ===== */
+function darkness(){
+  const ph=((tNow+(state==='play'?0:0))/DAYLEN+.12)%1,n=.5-.5*Math.cos(ph*6.2832); /* 0 day .. 1 deep night */
+  return Math.max(0,Math.min(1,(n-.35)/.4));
+}
+function miamiLight(){
+  miamiLightBase();
+  const d=darkness();if(d<.02)return;
+  ctx.globalCompositeOperation='multiply';ctx.globalAlpha=d*.85;
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2a2f8a');g.addColorStop(1,'#47308f');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.globalAlpha=1;
+  /* headlights and glow pools */
+  ctx.globalCompositeOperation='screen';const z=cam.z;
+  for(const c of cars){
+    if(c.wreck)continue;
+    const sx=(c.x-cam.x)*z+W/2,sy=(c.y-cam.y)*z+H/2;
+    if(sx<-250||sx>W+250||sy<-250||sy>H+250)continue;
+    const fx=sx+Math.cos(c.a)*80*z,fy=sy+Math.sin(c.a)*80*z,r=150*z;
+    const lg=ctx.createRadialGradient(fx,fy,0,fx,fy,r);
+    const cop=c.kind==='cop'||c.kind==='swat'||c.kind==='tank';
+    lg.addColorStop(0,'rgba(255,236,170,'+(.5*d)+')');lg.addColorStop(1,'rgba(255,236,170,0)');
+    ctx.fillStyle=lg;ctx.fillRect(fx-r,fy-r,r*2,r*2);
+    if(cop){const fl=Math.floor(tNow*6)%2;const rg=ctx.createRadialGradient(sx,sy,0,sx,sy,90*z);rg.addColorStop(0,fl?'rgba(255,50,70,'+.5*d+')':'rgba(60,120,255,'+.5*d+')');rg.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=rg;ctx.fillRect(sx-90*z,sy-90*z,180*z,180*z)}
+  }
+  ctx.globalCompositeOperation='source-over';
+}
+function clockLabel(){const d=darkness();return d>.6?'NIGHT':d>.25?(((tNow/DAYLEN+.12)%1)<.5?'DUSK':'DAWN'):'SUNSET'}
+
+/* ===== radio ===== */
+const STATIONS=[
+ {n:'VICE WAVE 89.1',bpm:108},{n:'CALLE OCHO 96.5',bpm:96},{n:'BAY BASS 105.3',bpm:140},{n:'RADIO OFF'}];
+let radioIdx=0,radioStep=0,radioNext=0,radioBus=null,radioT=null;
+function rn(f,dur,type,vol,t,slide){
+  const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);
+  if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(25,f+slide),t+dur);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(radioBus);o.start(t);o.stop(t+dur+.02);
+}
+function rhat(t,vol,dur){
+  if(!noiseBuf)return;const s=AC.createBufferSource(),g=AC.createGain(),f=AC.createBiquadFilter();
+  s.buffer=noiseBuf;f.type='highpass';f.frequency.value=6500;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+(dur||.05));
+  s.connect(f);f.connect(g);g.connect(radioBus);s.start(t);s.stop(t+(dur||.05)+.02);
+}
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function radioNote(st,s,t,sd){
+  const bar=(s>>4)&3,k=s&15;
+  if(st===0){ /* synthwave: Am F C G */
+    const root=[57,53,48,55][bar];
+    if(k%2===0)rn(hz(root-12+([0,7,12,7][(k>>1)&3])),sd*1.6,'sawtooth',.07,t);
+    if(k%4===0)rn(150,.18,'sine',.22,t,-100);
+    if(k===4||k===12){rhat(t,.14,.12)}
+    if(k%2===1)rhat(t,.05);
+    if(k===0)for(const iv of [0,3,7])rn(hz(root+12+iv),sd*14,'triangle',.025,t);
+    if(k%8===6||k===14)rn(hz(root+24+[0,3,7,10][(s>>1)&3]),sd*3,'square',.03,t);
+  }else if(st===1){ /* latin groove */
+    const root=[62,57,59,55][bar];
+    if([0,3,6,10,12].includes(k))rn(hz(root-12),sd*1.8,'triangle',.18,t);
+    if([2,5,8,11,14].includes(k))rn(hz(root+12+[0,3,7,12,7][(k>>1)%5]),sd*1.5,'triangle',.06,t);
+    if([0,3,6,10,12].includes(k))rhat(t,.1,.04);
+    if(k%4===2)rn(330,.08,'sine',.1,t,-120);
+    if(k===0||k===8)rn(120,.2,'sine',.2,t,-70);
+  }else{ /* trap bass */
+    const root=[45,45,41,43][bar];
+    if(k===0||k===6||k===10){rn(hz(root-12),sd*5,'sine',.34,t,-10)}
+    if(k===8){rn(200,.12,'square',.07,t,-100);rhat(t,.18,.1)}
+    rhat(t,k%2?.05:.09,.03);if(k===14||k===15)rhat(t,.07,.03);
+    if(k%8===3)rn(hz(root+24+[0,3,7,10][(s>>3)&3]),sd*2,'sawtooth',.03,t);
+  }
+}
+function radioTick(){
+  if(!AC||muted||state!=='play'||!player||!player.car||radioIdx>=3){return}
+  if(!radioBus){radioBus=AC.createGain();radioBus.gain.value=.55;radioBus.connect(AC.destination)}
+  const st=STATIONS[radioIdx],sd=60/st.bpm/4;
+  if(radioNext<AC.currentTime)radioNext=AC.currentTime+.05;
+  while(radioNext<AC.currentTime+.25){radioNote(radioIdx,radioStep,radioNext,sd);radioNext+=sd*(radioIdx===1&&(radioStep&1)?1.15:1);radioStep++}
+}
+let radioToast=null,radioToastT=0;
+function showRadio(){
+  if(!radioToast){radioToast=document.createElement('div');radioToast.id='radioToast';document.body.appendChild(radioToast)}
+  radioToast.textContent=radioIdx>=3?'♪ RADIO OFF':'♪ '+STATIONS[radioIdx].n;radioToast.className='on';
+  clearTimeout(radioToastT);radioToastT=setTimeout(()=>radioToast.className='',2200);
+}
+function nextStation(){radioIdx=(radioIdx+1)%4;radioStep=0;radioNext=0;showRadio()}
+addEventListener('keydown',e=>{if(e.code==='KeyN'&&!e.repeat&&state==='play'&&!(e.target&&/INPUT|TEXTAREA/.test(e.target.tagName)))nextStation()});
+setInterval(radioTick,90);
+
+/* ===== missions ===== */
+const MPOOL=()=>{
+  const out=[],gl=gunsOwned.filter(g=>WEAP[g]);
+  const g1=gl[(Math.random()*gl.length)|0]||'pistol',n=3+((Math.random()*4)|0);
+  out.push({k:'gun',w:g1,goal:n,txt:'Kill '+n+' with the '+WEAP[g1].name,rew:120+n*40});
+  const j=2+((Math.random()*2)|0);out.push({k:'jack',goal:j,txt:'Carjack '+j+' cars',rew:100+j*80});
+  const st=2+((Math.random()*2)|0);out.push({k:'stars',goal:st,txt:'Reach '+st+' stars of heat',rew:150+st*100});
+  const c=300+((Math.random()*4)|0)*150;out.push({k:'cash',goal:c,txt:'Grab $'+c+' in one run',rew:150+(c/4|0)});
+  out.push({k:'kills',goal:12,txt:'Take down 12 people',rew:260});
+  out.push({k:'heli',goal:1,txt:'Shoot down a helicopter',rew:500});
+  return out;
+};
+function pickMissions(){
+  const p=MPOOL(),res=[];
+  while(res.length<3&&p.length){const i=(Math.random()*p.length)|0;const m=p.splice(i,1)[0];if(m.k==='heli'&&Math.random()<.6)continue;m.done=false;res.push(m)}
+  missions=res;
+}
+function missProg(m){return m.k==='gun'?(wKills[m.w]||0):m.k==='jack'?runJacks:m.k==='stars'?level:m.k==='cash'?cash:m.k==='kills'?runKills:runHelis}
+let mpanel=null;
+function drawMissions(){
+  if(!mpanel){mpanel=document.createElement('div');mpanel.id='missions';document.body.appendChild(mpanel)}
+  let h='<div class="mh">MISSIONS · '+clockLabel()+'</div>';
+  for(const m of missions){const p=Math.min(m.goal,missProg(m));h+='<div class="mi'+(m.done?' ok':'')+'">'+(m.done?'✓ ':'')+m.txt+' <b>'+(m.done?'+$'+m.rew:p+'/'+m.goal)+'</b></div>'}
+  if(mpanel._h!==h){mpanel._h=h;mpanel.innerHTML=h}
+  mpanel.style.display=state==='play'?'block':'none';
+}
+function updateMissions(){
+  for(const m of missions){
+    if(m.done)continue;
+    if(missProg(m)>=m.goal){
+      m.done=true;wallet+=m.rew;saveGarage();stats.missions=(stats.missions||0)+1;
+      addText(player.x,player.y-48,'MISSION COMPLETE +$'+m.rew,'#37f2ff',18);sfx('star');
+    }
+  }
+  drawMissions();
+}
+(function(){
+  const s=document.createElement('style');
+  s.textContent='#missions{position:fixed;left:max(12px,env(safe-area-inset-left,0px));top:96px;z-index:20;width:min(250px,60vw);font:600 12px Rubik,sans-serif;color:#fff;pointer-events:none;display:none}#missions .mh{font:11px Bungee,sans-serif;letter-spacing:.12em;color:#ffd23f;margin-bottom:4px;text-shadow:0 0 8px #ff3fa4}#missions .mi{background:#1b10338f;border-left:3px solid #ff3fa4;padding:4px 8px;margin-bottom:3px;border-radius:0 6px 6px 0;display:flex;justify-content:space-between;gap:8px}#missions .mi.ok{border-color:#3df5a0;color:#3df5a0}#radioToast{position:fixed;left:50%;bottom:16%;transform:translateX(-50%);font:18px Bungee,sans-serif;color:#fff;text-shadow:0 0 12px #37f2ff,0 0 24px #ff3fa4;opacity:0;transition:opacity .4s;pointer-events:none;z-index:30}#radioToast.on{opacity:1}';
+  document.head.appendChild(s);
+})();
+function newWorld(demo){
+  newWorldBase(demo);wKills={};runJacks=0;radioStep=0;radioNext=0;
+  if(!demo){pickMissions();radioIdx=radioIdx>=3?3:radioIdx;setTimeout(()=>{if(radioIdx<3)showRadio()},1800)}else missions=[];
+}
 /* ---------- rounds and main loop ---------- */
 let screenShown=true,menuBase={x:0,y:0};
-function newWorld(demo){
+function newWorldBase(demo){
   SEED=(Math.random()*1e9)|0;resetWorld();
   cars.length=0;peds.length=0;bullets.length=0;parts.length=0;pickups.length=0;texts.length=0;boomQ.length=0;marks.length=0;combo=0;comboT=0;paused=false;runT=0;
   runKills=0;runHelis=0;helis.length=0;dyn.length=0;spikeT=10;blockT=16;heliT=6;heat=0;level=0;earned=0;chaos=0;cash=0;calm=0;hurtFlash=0;crateT=6;copT=1.5;ambT=0;
@@ -2837,7 +2973,7 @@ function frame(ts){
   const dt=Math.min(.033,(ts-lastT)/1000||.016);lastT=ts;tNow+=dt;
   if(!paused)update(dt);
   render();
-  if(state==='play'){updateHud();drawRadar();updateCombo();updateMapUi()}else if(!$('screen').hidden)tickPreview();
+  if(state==='play'){updateHud();drawRadar();updateCombo();updateMapUi();updateMissions()}else{if(mpanel)mpanel.style.display='none';if(!$('screen').hidden)tickPreview()}
   const ttl=state==='play'?'Havoc Streets \u00b7 '+earned+'\u2605':'Havoc Streets';
   if(hc.ttl!==ttl){hc.ttl=ttl;document.title=ttl}
   $('pausebox').hidden=!(paused&&state==='play');
