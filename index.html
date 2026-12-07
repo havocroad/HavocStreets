@@ -669,7 +669,7 @@ function dropCash(x,y,total){
 /* ---------- crime and wanted level ---------- */
 let combo=0,comboT=0,runKills=0,runHelis=0;
 function crime(h,label,x,y){
-  heat=Math.min(450,heat+h*SKP().heat);calm=0;
+  heat=Math.min(450,heat+(mpOn?0:h*SKP().heat));calm=0;
   if(h>=1){combo++;comboT=3.2}
   const mult=Math.min(5,1+Math.floor(combo/4));
   chaos+=Math.round(h*10*mult);
@@ -1173,14 +1173,14 @@ function autoAim(){
 }
 function nearestAction(){
   const p=player;
-  if(p.car)return{t:'exit'};
+  if(p.car)return mpOn?null:{t:'exit'};
   let best=null,bd=1e9;
   for(const q of peds){
     if(q.cop||q.hands>0||q.cash<=0)continue;
     const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<40&&d<bd){bd=d;best={t:'rob',o:q}}
   }
   for(const c of cars){
-    if(c.wreck||c.kind==='tank'||c.kind==='block')continue;
+    if(c.wreck||c.peer||c.kind==='tank'||c.kind==='block')continue;
     const d=Math.hypot(c.x-p.x,c.y-p.y)-c.w*.3;
     if(d<46&&d<bd){bd=d;best={t:c.drv==='ai'?'jack':'enter',o:c}}
   }
@@ -1323,7 +1323,7 @@ function render(){
   drawGround(x0,y0,x1,y1);
   drawBoats(x0,y0,x1,y1);
   drawBuildings(x0,y0,x1,y1);
-  drawLandmarks(x0,y0,x1,y1);drawLights(x0,y0,x1,y1);
+  drawLandmarks(x0,y0,x1,y1);drawLights(x0,y0,x1,y1);if(mpOn)drawPeer();
   drawProps(x0,y0,x1,y1,false);
   drawPickups();
   for(const c of cars)if(c.wreck)drawCar(c);
@@ -2897,7 +2897,7 @@ function updateMissions(){
 })();
 function newWorld(demo){
   newWorldBase(demo);wKills={};runJacks=0;radioStep=0;radioNext=0;
-  if(!demo){pickMissions();radioIdx=radioIdx>=3?3:radioIdx;setTimeout(()=>{if(radioIdx<3)showRadio()},1800)}else missions=[];
+  if(!demo&&!mpOn){pickMissions();radioIdx=radioIdx>=3?3:radioIdx;setTimeout(()=>{if(radioIdx<3)showRadio()},1800)}else{missions=[]}
 }
 /* ---------- landmarks, stoplights, drift, storms, heists, minimap ---------- */
 const LM=[
@@ -3095,7 +3095,7 @@ function startHeist(){
   toast('CASH TRUCK CRASHED AT '+l.n);
 }
 function updateExtras(dt){
-  updateDrift(dt);
+  updateDrift(dt);if(mpOn){mpTick(dt);return}
   if(heist){heist.t-=dt;if(heist.t<=0)heist=null}
   else{heistT-=dt;if(heistT<=0){heistT=70+Math.random()*40;startHeist()}}
 }
@@ -3120,6 +3120,7 @@ function drawRadar(){
     rctx.fillStyle=col;rctx.strokeStyle='#1b1033';rctx.lineWidth=2;rctx.beginPath();rctx.arc(C+dx,C+dy,rad,0,6.2832);rctx.fill();rctx.stroke();
   };
   for(const l of LM){const x=(l.bx+.5)*P*TS,y=(l.by+.5)*P*TS;if(Math.hypot(x-px,y-py)*sc<C+20)dot(x,y,'#ffffff',4)}
+  if(mpOn&&mpPeer)dot(mpPeer.x,mpPeer.y,'#37f2ff',7);
   if(heist)dot(heist.x,heist.y,flashB?'#ffd23f':'#ff9a3c',8);
   for(const k of pickups)if(k.t==='crate')dot(k.x,k.y,'#ffd23f',6);
   for(const c of cars){
@@ -3137,17 +3138,203 @@ function drawRadar(){
   s.textContent='#driftHud{position:fixed;left:50%;top:22%;transform:translateX(-50%) scale(.9);font:26px Bungee,Impact,sans-serif;color:#ff9ad0;text-shadow:0 0 14px #ff3fa4,0 3px 0 #1b1033;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:25}#driftHud.on{opacity:1;transform:translateX(-50%) scale(1)}#driftHud b{color:#fff}#driftHud i{color:#37f2ff;font-style:normal}#toast{position:fixed;left:50%;top:28%;transform:translateX(-50%);font:20px Bungee,Impact,sans-serif;color:#ffd23f;text-shadow:0 0 14px #ff3fa4,0 3px 0 #1b1033;opacity:0;transition:opacity .4s;pointer-events:none;z-index:30;text-align:center;max-width:90vw}#toast.on{opacity:1}.tr canvas{width:140px!important;height:140px!important}';
   document.head.appendChild(s);
 })();
+/* ---------- online duel: survive longer than the other player ---------- */
+let mpOn=false,mpT=0,mpPeer=null,mpEnt=null,mpCh=null,mpLobby=null,mpInvite=null,mpStarted=false,mpEnded=false,mpBullet=false,mpOpp='',mpSendT=0,mpTimers=[],mpCode='';
+const mpMe={id:Math.random().toString(36).slice(2,9),name:''};
+const MPNET={ws:null,ref:1,chans:{},hb:null,
+  raw(o){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify(o))},
+  sendJoin(ch){this.raw({topic:ch.topic,event:'phx_join',payload:{config:{broadcast:{self:false,ack:false},presence:{enabled:false},postgres_changes:[],private:false}},ref:String(this.ref++)})},
+  open(){
+    if(this.ws&&this.ws.readyState<=1)return;
+    const ws=this.ws=new WebSocket(SUPA.url.replace('https','wss')+'/realtime/v1/websocket?apikey='+encodeURIComponent(SUPA.key)+'&vsn=1.0.0');
+    ws.onopen=()=>{for(const t in this.chans)this.sendJoin(this.chans[t]);clearInterval(this.hb);this.hb=setInterval(()=>this.raw({topic:'phoenix',event:'heartbeat',payload:{},ref:String(this.ref++)}),20000)};
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
+      const ch=this.chans[m.topic];if(!ch)return;
+      if(m.event==='broadcast'&&m.payload)ch.cb(m.payload.event,m.payload.payload||{});
+      else if(m.event==='phx_reply'&&m.payload&&m.payload.status==='ok')ch.joined=true;
+    };
+    ws.onclose=()=>{clearInterval(this.hb);for(const t in this.chans)this.chans[t].joined=false;if(Object.keys(this.chans).length&&(mpOn||mpLobby||mpCh))setTimeout(()=>{if(Object.keys(this.chans).length)this.open()},1500)};
+  },
+  join(name,cb){
+    const topic='realtime:'+name,ch={topic:topic,cb:cb,joined:false};this.chans[topic]=ch;this.open();
+    if(this.ws&&this.ws.readyState===1)this.sendJoin(ch);
+    return{send:(ev,pl)=>{if(ch.joined)this.raw({topic:topic,event:'broadcast',payload:{type:'broadcast',event:ev,payload:pl},ref:String(this.ref++)})},
+      leave:()=>{this.raw({topic:topic,event:'phx_leave',payload:{},ref:String(this.ref++)});delete this.chans[topic];if(!Object.keys(this.chans).length&&this.ws){this.ws.close();this.ws=null}}};
+  }
+};
+function mpNet(){return window.MP_NET||MPNET}
+function mpSend(ev,pl){if(mpCh)mpCh.send(ev,pl)}
+
+/* ----- menu ui ----- */
+let mpBox=null;
+function mpStatus(t,code){if(!mpBox)return;mpBox.querySelector('#mpst').textContent=t;mpBox.querySelector('#mpcode').textContent=code||''}
+function mpBuildUi(){
+  const st=document.createElement('style');
+  st.textContent='#mpbtn{font:700 14px Rubik,sans-serif;letter-spacing:.1em;color:#37f2ff;background:#1b1033cc;border:2px solid #37f2ff;border-radius:12px;padding:12px 18px;cursor:pointer;margin-right:10px;text-shadow:0 0 8px #37f2ff}#mpbtn:hover{background:#37f2ff33}#mpbox,#mpres{position:fixed;inset:0;z-index:60;background:rgba(20,8,40,.88);display:flex;align-items:center;justify-content:center}#mpbox[hidden],#mpres[hidden]{display:none}.mpc{background:#2a1450;border:2px solid #ff3fa4;border-radius:16px;padding:22px;width:min(420px,92vw);box-shadow:0 0 40px #ff3fa455;text-align:center;font-family:Rubik,sans-serif;color:#fff}.mpc h2{font:26px Bungee,sans-serif;margin:0 0 6px;color:#ffd23f}.mpc p{margin:6px 0 14px;color:#cdbbea;font-size:14px}.mpc button{display:block;width:100%;margin:8px 0;padding:12px;font:700 14px Rubik,sans-serif;letter-spacing:.08em;border-radius:10px;border:0;cursor:pointer;background:#ff3fa4;color:#fff}.mpc button.alt{background:#37f2ff;color:#1b1033}.mpc button.dim{background:#ffffff22}.mpc input{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:2px solid #ffffff44;background:#1b1033;color:#fff;font:700 18px Rubik,sans-serif;text-align:center;letter-spacing:.3em;text-transform:uppercase}#mpcode{font:36px Bungee,sans-serif;color:#37f2ff;letter-spacing:.15em;min-height:40px}#mpHud{position:fixed;left:50%;top:70px;transform:translateX(-50%);font:700 13px Rubik,sans-serif;letter-spacing:.14em;color:#fff;background:#1b1033cc;border:1px solid #37f2ff88;border-radius:99px;padding:6px 16px;z-index:22;display:none;white-space:nowrap}#mpHud b{color:#ffd23f;font-size:16px}';
+  document.head.appendChild(st);
+  mpBox=document.createElement('div');mpBox.id='mpbox';mpBox.hidden=true;
+  mpBox.innerHTML='<div class="mpc"><h2>ONLINE DUEL</h2><p>Same city, same chase. Stars climb with time. Last one alive wins.</p><div id="mpcode"></div><p id="mpst">Pick a mode.</p><button id="mpq">QUICK MATCH</button><button id="mpf" class="alt">CREATE FRIEND ROOM</button><input id="mpin" maxlength="4" placeholder="CODE"><button id="mpj" class="alt">JOIN WITH CODE</button><button id="mpx" class="dim">CANCEL</button></div>';
+  document.body.appendChild(mpBox);
+  const res=document.createElement('div');res.id='mpres';res.hidden=true;res.innerHTML='<div class="mpc"><h2 id="mprt">YOU WIN</h2><p id="mprd"></p><button id="mpm">BACK TO MENU</button></div>';document.body.appendChild(res);
+  const hud=document.createElement('div');hud.id='mpHud';document.body.appendChild(hud);
+  const btn=document.createElement('button');btn.id='mpbtn';btn.textContent='ONLINE DUEL';
+  const go=document.getElementById('go');go.parentNode.insertBefore(btn,go);
+  btn.onclick=()=>{mpName();mpBox.hidden=false;mpStatus(ONLINE?'Pick a mode.':'Online is not set up on this build.')};
+  mpBox.querySelector('#mpq').onclick=mpQuick;
+  mpBox.querySelector('#mpf').onclick=mpFriend;
+  mpBox.querySelector('#mpj').onclick=()=>mpJoinCode(mpBox.querySelector('#mpin').value);
+  mpBox.querySelector('#mpx').onclick=()=>{mpCancel();mpBox.hidden=true};
+  mpBox.querySelector('#mpin').addEventListener('keydown',e=>e.stopPropagation());
+  res.querySelector('#mpm').onclick=mpLeave;
+}
+function mpName(){mpMe.name=((typeof auth!=='undefined'&&auth&&auth.name)||('GUEST'+mpMe.id.slice(0,3))).toUpperCase().slice(0,12)}
+
+/* ----- matchmaking ----- */
+function mpCancel(){
+  mpTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});mpTimers=[];
+  if(mpLobby){mpLobby.leave();mpLobby=null}
+  if(mpCh&&!mpStarted){mpCh.leave();mpCh=null}
+  mpInvite=null;
+}
+function mpQuick(){
+  if(!ONLINE){mpStatus('Online is not set up on this build.');return}
+  mpCancel();mpStatus('SEARCHING FOR A PLAYER...');
+  mpLobby=mpNet().join('havoc-lobby',(ev,pl)=>{
+    if(mpCh||mpStarted)return;
+    if(ev==='seek'&&pl.id!==mpMe.id){
+      if(mpMe.id<pl.id&&!mpInvite){const room=Math.random().toString(36).slice(2,8);mpInvite={to:pl.id,room:room,t:Date.now()};mpLobby.send('invite',{to:pl.id,from:mpMe.id,room:room,name:mpMe.name})}
+    }else if(ev==='invite'&&pl.to===mpMe.id){mpOpp=pl.name||'RIVAL';mpLobby.send('accept',{to:pl.from,room:pl.room,name:mpMe.name});mpJoinRoom('havoc-q-'+pl.room)}
+    else if(ev==='accept'&&pl.to===mpMe.id&&mpInvite&&mpInvite.room===pl.room){mpOpp=pl.name||'RIVAL';mpJoinRoom('havoc-q-'+pl.room)}
+  });
+  mpTimers.push(setInterval(()=>{if(mpInvite&&Date.now()-mpInvite.t>3000)mpInvite=null;if(mpLobby&&!mpCh)mpLobby.send('seek',{id:mpMe.id,name:mpMe.name})},1200));
+  mpTimers.push(setTimeout(()=>mpStatus('No one yet. Keep waiting, or send a friend code.'),45000));
+}
+function mpCodeGen(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=a[(Math.random()*a.length)|0];return s}
+function mpFriend(){
+  if(!ONLINE){mpStatus('Online is not set up on this build.');return}
+  mpCancel();mpCode=mpCodeGen();mpStatus('Waiting for your friend. Tell them this code:',mpCode);mpJoinRoom('havoc-f-'+mpCode);
+}
+function mpJoinCode(c){
+  if(!ONLINE){mpStatus('Online is not set up on this build.');return}
+  c=(c||'').toUpperCase().trim();if(c.length!==4){mpStatus('Enter the 4 character code.');return}
+  mpCancel();mpStatus('Joining room '+c+'...');mpJoinRoom('havoc-f-'+c);
+}
+function mpJoinRoom(name){
+  if(mpLobby){mpLobby.leave();mpLobby=null}
+  mpTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});mpTimers=[];
+  mpCh=mpNet().join(name,mpOnRoom);
+  mpTimers.push(setInterval(()=>{if(mpCh&&!mpStarted)mpCh.send('hello',{id:mpMe.id,name:mpMe.name})},600));
+}
+function mpOnRoom(ev,pl){
+  if(ev==='hello'&&!mpStarted&&pl.id!==mpMe.id){
+    mpOpp=pl.name||'RIVAL';
+    if(mpMe.id<pl.id){
+      let bx,by;do{bx=6+((Math.random()*12)|0);by=4+((Math.random()*22)|0)}while(zoneAt(bx,by)<4||zoneAt(bx,by)>11);
+      const cfg={seed:(Math.random()*1e9)|0,bx:bx,by:by};
+      mpCh.send('start',Object.assign({name:mpMe.name},cfg));mpBegin(cfg,0);
+    }
+  }else if(ev==='start'&&!mpStarted){mpOpp=pl.name||'RIVAL';mpBegin({seed:pl.seed,bx:pl.bx,by:pl.by},1)}
+  else if(ev==='p'){mpPeer=Object.assign({},pl,{t:performance.now()})}
+  else if(ev==='dmg'&&mpOn&&!mpEnded){
+    if(player.car){_hitCar(player.car,pl.n,false,false);hurtFlash=Math.max(hurtFlash,.15);cam.shake=Math.max(cam.shake,.15)}
+    else{player.hp-=pl.n*.7;hurtFlash=.3;sfx('hurt')}
+  }else if(ev==='sh'&&mpOn){
+    for(let i=0;i<7;i++)parts.push({x:pl.x+pl.vx*.012*i,y:pl.y+pl.vy*.012*i,vx:0,vy:0,l:.18,m:.18,c:'#ffd23f',s:3,k:2});
+  }else if((ev==='dead'||ev==='bye')&&mpOn&&!mpEnded)mpEnd(true,ev==='bye'?'Your opponent left the match.':'Your opponent was wiped out.',pl.t);
+}
+function mpBegin(cfg,slot){
+  mpStarted=true;mpOn=true;mpT=0;mpEnded=false;mpPeer=null;mpEnt=null;
+  mpTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});mpTimers=[];
+  mpBox.hidden=true;
+  mpForce={seed:cfg.seed,bx:cfg.bx,by:cfg.by,slot:slot};
+  state='menu';startRound();mpForce=null;
+  toast('DUEL VS '+mpOpp+' · SURVIVE');
+}
+const _newWorldMp=newWorld;
+newWorld=function(d){mpEnt=null;_newWorldMp(d)};
+const _hitCar=hitCar;
+hitCar=function(c,dmg,byP,exp){
+  if(c.peer){if(mpBullet||exp)mpSend('dmg',{n:dmg});return}
+  _hitCar(c,dmg,byP,exp);
+};
+const _updateBulletsMp=updateBullets;
+updateBullets=function(dt){mpBullet=true;_updateBulletsMp(dt);mpBullet=false};
+const _fireMp=fire;
+fire=function(){const n=bullets.length;_fireMp.apply(this,arguments);if(mpOn&&bullets.length>n){const b=bullets[bullets.length-1];mpSend('sh',{x:b.x,y:b.y,vx:b.vx,vy:b.vy})}};
+const _dieMp=die;
+die=function(){if(!mpOn)return _dieMp();mpEnd(false,'You were wiped out.')};
+
+/* ----- in-match ----- */
+function mpFmt(t){const s=Math.floor(t);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function mpTick(dt){
+  mpT+=dt;calm=0;
+  heat=Math.min(450,heat+dt*(2.5+mpT*.14));
+  mpSendT-=dt;
+  if(mpSendT<=0){
+    mpSendT=.07;const c=player.car,g=selCar();
+    mpSend('p',c?{x:c.x,y:c.y,a:c.a,vx:c.vx,vy:c.vy,hp:c.hp,mh:c.maxhp,ty:c.type,co:c.color,ic:1,ph:player.hp,st:level}:{x:player.x,y:player.y,a:player.a,vx:0,vy:0,hp:0,mh:1,ty:g.type,co:g.color,ic:0,ph:player.hp,st:level});
+  }
+  const pt=mpPeer;
+  if(pt){
+    const age=Math.min(.25,(performance.now()-pt.t)/1000),tx=pt.x+pt.vx*age,ty=pt.y+pt.vy*age;
+    if(!mpEnt&&VT[pt.ty]){mpEnt=mkCar(pt.ty,pt.x,pt.y,pt.a,'peer',pt.co);mpEnt.drv='peer';mpEnt.peer=true;mpEnt.x=tx;mpEnt.y=ty}
+    if(mpEnt){
+      if(pt.ic){
+        const k=Math.min(1,dt*14);mpEnt.x+=(tx-mpEnt.x)*k;mpEnt.y+=(ty-mpEnt.y)*k;
+        mpEnt.a+=angDiff(pt.a,mpEnt.a)*k;mpEnt.vx=pt.vx;mpEnt.vy=pt.vy;mpEnt.hp=pt.hp;mpEnt.maxhp=pt.mh;mpEnt.wreck=false;
+      }else{mpEnt.x=-1e8;mpEnt.y=-1e8;mpEnt.vx=mpEnt.vy=0}
+    }
+    if(!pt.ic){
+      for(const b of bullets){if(b.own==='p'&&b.l>0&&Math.hypot(b.x-pt.x,b.y-pt.y)<18){mpSend('dmg',{n:b.dmg});b.l=0}}
+    }
+    if(performance.now()-pt.t>9000&&!mpEnded)mpEnd(true,'Connection to your opponent was lost.');
+  }
+  const h=document.getElementById('mpHud');h.style.display='block';
+  h.innerHTML='VS '+mpOpp+' &nbsp;·&nbsp; SURVIVED <b>'+mpFmt(mpT)+'</b>'+(pt?' &nbsp;·&nbsp; THEM '+Math.max(0,Math.round(pt.ph))+'hp':'');
+}
+function drawPeer(){
+  const pt=mpPeer;if(!pt)return;
+  ctx.save();ctx.textAlign='center';
+  const x=pt.ic&&mpEnt?mpEnt.x:pt.x,y=(pt.ic&&mpEnt?mpEnt.y:pt.y)-46;
+  if(!pt.ic){ctx.fillStyle='#fff';ctx.strokeStyle='#ff3fa4';ctx.lineWidth=3;ctx.beginPath();ctx.arc(pt.x,pt.y,9,0,6.2832);ctx.fill();ctx.stroke()}
+  ctx.font='13px Bungee,Impact,sans-serif';ctx.lineWidth=4;ctx.strokeStyle='#1b1033';ctx.strokeText(mpOpp,x,y);ctx.fillStyle='#37f2ff';ctx.fillText(mpOpp,x,y);
+  const f=pt.ic?Math.max(0,pt.hp/pt.mh):Math.max(0,pt.ph/100);
+  ctx.fillStyle='#1b1033';ctx.fillRect(x-24,y+5,48,6);ctx.fillStyle=f>.4?'#3df5a0':'#ff4d5e';ctx.fillRect(x-23,y+6,46*f,4);
+  ctx.restore();
+}
+function mpEnd(won,msg,theirT){
+  if(mpEnded)return;mpEnded=true;
+  if(!won)mpSend('dead',{t:mpT});
+  state='dead';screenShown=true;deadT=0;
+  const prize=won?600:150;wallet+=prize;saveGarage();
+  document.getElementById('mprt').textContent=won?'YOU WIN':'YOU LOSE';
+  document.getElementById('mprt').style.color=won?'#3df5a0':'#ff4d5e';
+  document.getElementById('mprd').innerHTML=msg+'<br>You survived <b>'+mpFmt(mpT)+'</b>'+(theirT?' · They lasted <b>'+mpFmt(theirT)+'</b>':'')+'<br>Prize: $'+prize;
+  document.getElementById('mpres').hidden=false;
+  document.getElementById('mpHud').style.display='none';
+}
+function mpLeave(){
+  mpSend('bye',{t:mpT});
+  mpTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});mpTimers=[];
+  if(mpCh){mpCh.leave();mpCh=null}
+  mpOn=false;mpStarted=false;mpPeer=null;mpEnt=null;mpEnded=false;
+  document.getElementById('mpres').hidden=true;document.getElementById('mpHud').style.display='none';
+  state='menu';$('screen').hidden=false;$('hud').hidden=true;screenShown=true;
+  newWorld(true);if(typeof buildMenu==='function')buildMenu();
+}
+mpBuildUi();
 /* ---------- rounds and main loop ---------- */
-let screenShown=true,menuBase={x:0,y:0};
+let mpForce=null,screenShown=true,menuBase={x:0,y:0};
 function newWorldBase(demo){
-  SEED=(Math.random()*1e9)|0;resetWorld();
+  SEED=mpForce?mpForce.seed:(Math.random()*1e9)|0;resetWorld();
   cars.length=0;peds.length=0;bullets.length=0;parts.length=0;pickups.length=0;texts.length=0;boomQ.length=0;marks.length=0;combo=0;comboT=0;paused=false;runT=0;
   runKills=0;runHelis=0;helis.length=0;dyn.length=0;spikeT=10;blockT=16;heliT=6;heat=0;level=0;earned=0;chaos=0;cash=0;calm=0;hurtFlash=0;crateT=6;copT=1.5;ambT=0;
   let sbx=demo?15:6+((Math.random()*12)|0),sby=demo?9:4+((Math.random()*22)|0);
   while(zoneAt(sbx,sby)<4||zoneAt(sbx,sby)>11){sbx=6+((Math.random()*12)|0);sby=4+((Math.random()*22)|0)}
-  const ox=sbx*P*TS,oy=sby*P*TS;menuBase={x:ox+5*P*TS*.5+TS*5,y:oy+TS*5.5};
-  const g=selCar(),car=mkCar(g.type,ox+2.25*TS,oy+5.5*TS,-Math.PI/2,'parked',g.color);
-  player=mkPlayer(ox+3.5*TS+6,oy+5.5*TS);player.a=Math.PI;player.aim=Math.PI;applyLoadout(player);
+  if(mpForce){sbx=mpForce.bx;sby=mpForce.by}
+  const ox=sbx*P*TS,oy=sby*P*TS,sl=mpForce?mpForce.slot:0;menuBase={x:ox+5*P*TS*.5+TS*5,y:oy+TS*5.5};
+  const g=selCar(),car=mkCar(g.type,ox+(sl?.75:2.25)*TS,oy+(5.5+sl*3)*TS,-Math.PI/2,'parked',g.color);
+  player=mkPlayer(ox+(sl?1.8:3.5)*TS+6,oy+(5.5+sl*3)*TS);player.a=Math.PI;player.aim=Math.PI;applyLoadout(player);
   cam.x=player.x;cam.y=player.y;cam.z=zBase*1.2;cam.shake=0;
   for(let i=0;i<10;i++)spawnCiv(160,900);
   for(let i=0;i<7;i++)spawnParked(160,800);
