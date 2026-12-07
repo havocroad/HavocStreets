@@ -3096,7 +3096,7 @@ function startHeist(){
   toast('CASH TRUCK CRASHED AT '+l.n);
 }
 function updateExtras(dt){
-  updateRace(dt);updateDrift(dt);if(mpOn){mpTick(dt);return}
+  updateRace(dt);updateDrift(dt);if(hrOn)hrTick(dt);if(mpOn){mpTick(dt);return}
   if(heist){heist.t-=dt;if(heist.t<=0)heist=null}
   else{heistT-=dt;if(heistT<=0){heistT=70+Math.random()*40;startHeist()}}
 }
@@ -3123,6 +3123,7 @@ function drawRadar(){
   for(const l of LM){const x=(l.bx+.5)*P*TS,y=(l.by+.5)*P*TS;if(Math.hypot(x-px,y-py)*sc<C+20)dot(x,y,'#ffffff',4)}
   for(const r of RACES)dot(rX0(r),rY(r),'#37f2ff',5);
   if(mpOn&&mpPeer)dot(mpPeer.x,mpPeer.y,'#37f2ff',7);
+  if(crOn)crRadar(dot);
   if(heist)dot(heist.x,heist.y,flashB?'#ffd23f':'#ff9a3c',8);
   for(const k of pickups)if(k.t==='crate')dot(k.x,k.y,'#ffd23f',6);
   for(const c of cars){
@@ -3437,6 +3438,416 @@ function drawRace(){
   }
 }
 (function(){const s=document.createElement('style');s.textContent='#raceHud{position:fixed;left:50%;top:104px;transform:translateX(-50%);font:700 13px Rubik,sans-serif;letter-spacing:.12em;color:#fff;background:#1b1033cc;border:1px solid #ffd23f;border-radius:99px;padding:6px 16px;z-index:22;display:none;white-space:nowrap}#raceHud b{color:#ffd23f}.upbox{margin-top:12px;border-top:1px solid #ffffff22;padding-top:10px}.uph{font:11px Bungee,sans-serif;letter-spacing:.14em;color:#ffd23f;margin-bottom:6px}.uprow{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:12px}.upn{flex:1;min-width:0}.upn b{display:block;letter-spacing:.1em}.upn span{opacity:.7;font-size:11px}.pips{display:flex;gap:3px}.pips i{width:12px;height:12px;border-radius:3px;background:#ffffff22}.pips i.on{background:#3df5a0}.upb{font:700 12px Rubik,sans-serif;border:0;border-radius:8px;padding:7px 10px;background:#ff3fa4;color:#fff;cursor:pointer;min-width:78px}.upb:disabled{background:#ffffff1a;color:#ffffff88;cursor:default}';document.head.appendChild(s)})();
+/* ---------- HEAT RUSH (solo) and COPS VS ROBBERS (online, up to 8) ---------- */
+(function(){const s=document.createElement('style');s.textContent=
+'#modeRow{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}#modeRow button{font:700 14px Rubik,sans-serif;letter-spacing:.12em;border:0;border-radius:12px;padding:13px 18px;cursor:pointer;color:#fff;margin:0}#hrbtn{background:linear-gradient(135deg,#ff7a3d,#ff2f5e);box-shadow:0 0 18px #ff5a4d88}#crbtn{background:linear-gradient(135deg,#4fa0ff,#7a5cff);box-shadow:0 0 18px #4fa0ff88}#modeRow button:hover{filter:brightness(1.15)}#modeRow #mpbtn{animation:none;padding:13px 18px;font-size:14px}'+
+'#crbox,#crres{position:fixed;inset:0;z-index:60;background:rgba(20,8,40,.88);display:flex;align-items:center;justify-content:center}#crbox[hidden],#crres[hidden]{display:none}#hrHud,#crHud{position:fixed;left:50%;top:104px;transform:translateX(-50%);font:700 13px Rubik,sans-serif;letter-spacing:.12em;color:#fff;background:#1b1033cc;border-radius:99px;padding:6px 16px;z-index:22;display:none;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}#hrHud{border:1px solid #ff7a3d}#crHud{border:1px solid #4fa0ff;top:70px}#hrHud b,#crHud b{color:#ffd23f}#crBig{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);font:46px Bungee,Impact,sans-serif;color:#fff;text-shadow:0 0 16px #4fa0ff,0 0 30px #ff3fa4;z-index:40;pointer-events:none;display:none;text-align:center}#crLeave{position:fixed;right:12px;top:70px;z-index:45;font:700 12px Rubik,sans-serif;letter-spacing:.1em;padding:9px 14px;border-radius:10px;border:0;background:#ff3fa4;color:#fff;cursor:pointer;display:none}'+
+'.crrow{display:flex;align-items:center;gap:8px;background:#ffffff12;border-radius:8px;padding:7px 10px;margin:4px 0;font:700 13px Rubik,sans-serif;text-align:left}.crrow .tm{font:11px Bungee,sans-serif;padding:3px 8px;border-radius:99px;letter-spacing:.08em}.crrow .tm.cop{background:#4fa0ff;color:#0b1a33}.crrow .tm.rob{background:#ff7a3d;color:#33140a}.crrow i{margin-left:auto;font-style:normal;font-size:10px;color:#ffd23f;letter-spacing:.1em}.crrow.me{outline:2px solid #37f2ff}#crlist{margin:8px 0;max-height:34vh;overflow:auto}#crcode2{font:36px Bungee,sans-serif;color:#37f2ff;letter-spacing:.15em}#crrules{font-size:12px;color:#cdbbea;line-height:1.5;margin:4px 0 8px}';
+document.head.appendChild(s)})();
+
+/* ===================== HEAT RUSH ===================== */
+let hrOn=false,hrPend=false,hrT=0,hrTier=0,hrCopT=0,hrWrecks=0,hrBest=0,hrFirst=false,hrHud=null;
+try{hrBest=+localStorage.getItem('havoc-hr')||0}catch(e){}
+const HR_TIER=16;
+function hrScore(){return Math.floor(hrT*10+runKills*40+runHelis*200+hrWrecks*120)}
+const _nwHr=newWorld;
+newWorld=function(d){
+  _nwHr(d);
+  hrOn=!!hrPend&&!d;hrPend=false;hrT=0;hrTier=0;hrCopT=3;hrWrecks=0;hrFirst=true;
+  if(hrOn){heat=LV[5]+12;level=5;missions=[]}
+};
+const _destroyHr=destroyCar;
+destroyCar=function(c){
+  const was=c.wreck;_destroyHr(c);
+  if(hrOn&&!was&&c.wreck&&c.pk>0){hrWrecks+=c.kind==='tank'?6:c.kind==='swat'?3:(c.kind==='cop'||c.kind==='block')?1:0}
+};
+function hrSpawnExtra(){
+  let cc=0,sw=0,tk=0;
+  for(const c of cars){if(c.wreck)continue;if(c.kind==='cop'||c.kind==='block')cc++;else if(c.kind==='swat')sw++;else if(c.kind==='tank')tk++}
+  const capC=Math.min(24,8+hrTier*2),capS=Math.min(9,1+Math.floor(hrTier/2)),capT=Math.min(4,Math.floor(hrTier/3));
+  const minD=ringMin()+40,maxD=minD+300;
+  const roadSpot=()=>(Math.random()<.5&&aheadRoad(minD+60))||spotOnRing(minD,maxD,(tx,ty)=>tileAt(tx,ty)===0);
+  const tg=player.car||player,toward=s=>Math.atan2(tg.y-s.y,tg.x-s.x);let s;
+  if(tk<capT&&(s=roadSpot())&&clearOf(s.x,s.y,100)){mkCar('tank',s.x,s.y,toward(s),'tank','#5a6b3a');return}
+  if(sw<capS&&(s=roadSpot())&&clearOf(s.x,s.y,80)){mkCar('swat',s.x,s.y,toward(s),'swat','#15171c');return}
+  if(cc<capC&&(s=roadSpot())&&clearOf(s.x,s.y,70)){mkCar('cop',s.x,s.y,toward(s),'cop','#232a3d')}
+}
+function hrTick(dt){
+  hrT+=dt;calm=0;heat=Math.max(heat,LV[5]+12);
+  if(hrFirst&&level>=5){earned=0;hrFirst=false}
+  const t=Math.floor(hrT/HR_TIER);
+  if(t>hrTier){hrTier=t;toast('\u{1F525} RUSH TIER '+(t+1)+(t%3===0?' · TANKS INCOMING':t%2===0?' · MORE SWAT':' · MORE COPS'));sfx('star');cam.shake=Math.max(cam.shake,.35)}
+  hrCopT-=dt;
+  if(hrCopT<=0){hrCopT=Math.max(.5,2.8-hrTier*.2);hrSpawnExtra()}
+  if(!hrHud){hrHud=document.createElement('div');hrHud.id='hrHud';document.body.appendChild(hrHud)}
+  hrHud.style.display='block';
+  const m=Math.floor(hrT/60),s=Math.floor(hrT%60);
+  hrHud.innerHTML='\u{1F525} HEAT RUSH &nbsp;·&nbsp; <b>'+m+':'+String(s).padStart(2,'0')+'</b> &nbsp;·&nbsp; TIER <b>'+(hrTier+1)+'</b> &nbsp;·&nbsp; SCORE <b>'+hrScore().toLocaleString()+'</b> &nbsp;·&nbsp; BEST '+Math.max(hrBest,hrScore()).toLocaleString();
+}
+const _dieHr=die;
+die=function(){
+  if(crOn)return crDie();
+  const wasHr=hrOn;let sc=0,fresh=false,bonus=0;
+  if(wasHr){sc=hrScore();fresh=sc>hrBest;if(fresh){hrBest=sc;try{localStorage.setItem('havoc-hr',String(hrBest))}catch(e){}}bonus=Math.floor(sc/6);hrOn=false;if(hrHud)hrHud.style.display='none'}
+  _dieHr();
+  if(wasHr){
+    wallet+=bonus;saveGarage();
+    $('stitle').textContent='HEAT RUSH OVER';
+    const m=Math.floor(hrT/60),s=Math.floor(hrT%60);
+    $('sdesc').textContent='Held out '+m+':'+String(s).padStart(2,'0')+' at tier '+(hrTier+1)+' · score '+sc.toLocaleString()+(fresh?' · NEW BEST!':' · best '+hrBest.toLocaleString())+' · Rush bonus +$'+bonus;
+    buildMenu();
+  }
+};
+function hrLeaveHud(){if(hrHud)hrHud.style.display='none'}
+
+/* ===================== COPS VS ROBBERS ===================== */
+let crOn=false,crCh=null,crPhase='off',crHostId=null,crPl={},crT=0,crDur=240,crFreeze=10,crRole='rob',crSendT=0,crOut=false,crWatch=false,crEnded=false,crRespT=0,crLastBy=null,crLastT=-99,crCatches=0,crTimers=[],crBox=null,crSpawn=null,crWatchT=0,crWatchId=null,crCode2='',crBigMsg=false;
+const crSend=(ev,pl)=>{if(crCh)crCh.send(ev,pl)};
+const CR_MAX=8;
+function crIsHost(){
+  let h=crHostId;
+  if(!h||!crPl[h]||crPl[h].left){h=null;for(const id of Object.keys(crPl).sort())if(!crPl[id].left){h=id;break}}
+  return h===mpMe.id;
+}
+function crCounts(){let c=0,r=0,n=0;for(const id in crPl){const p=crPl[id];if(p.left)continue;n++;if(p.team==='cop')c++;else r++}return{c:c,r:r,n:n}}
+function crAlive(team){let n=0;for(const id in crPl){const p=crPl[id];if(!p.left&&!p.out&&p.team===team)n++}return n}
+
+/* ----- lobby ui ----- */
+function crUi(){
+  const row=document.createElement('div');row.id='modeRow';
+  const go=document.getElementById('go'),mp=document.getElementById('mpbtn');
+  const hb=document.createElement('button');hb.id='hrbtn';hb.type='button';hb.textContent='\u{1F525} HEAT RUSH';
+  const cb=document.createElement('button');cb.id='crbtn';cb.type='button';cb.textContent='\u{1F694} COPS VS ROBBERS';
+  go.parentNode.insertBefore(row,go);row.appendChild(hb);row.appendChild(cb);if(mp)row.appendChild(mp);
+  hb.onclick=()=>{hrPend=true;startRound();if(state==='play'){const t=$('tip');t.textContent='HEAT RUSH: you start at 5 stars. Survive as long as you can. Every 16 seconds the city throws more at you.';t.hidden=false}else hrPend=false};
+  crBox=document.createElement('div');crBox.id='crbox';crBox.className='';crBox.hidden=true;
+  
+  crBox.innerHTML='<div class="mpc"><h2>COPS VS ROBBERS</h2><div id="crrules">Up to 8 players, one shared city.<br><b>ROBBERS</b> survive 4:00 or the cops win by wrecking them all. <b>COPS</b> are released 10s late. Robbers always see the cops. Cops get a radar ping every 20s.</div>'+
+  '<div id="crv1"><button id="crc">CREATE ROOM</button><input id="crin" maxlength="4" placeholder="CODE"><button id="crj" class="alt">JOIN ROOM</button></div>'+
+  '<div id="crv2" hidden><div id="crcode2"></div><p id="crst">Share this code with your friends.</p><div id="crlist"></div><button id="crsw" class="alt">SWITCH TEAM</button><button id="crgo">START MATCH</button></div>'+
+  '<p id="crmsg"></p><button id="crx" class="dim">CANCEL</button></div>';
+  document.body.appendChild(crBox);
+  
+  cb.onclick=()=>{mpName();crBox.hidden=false;crShowView(1);crMsg(ONLINE?'':'Online is not set up on this build.')};
+  crBox.querySelector('#crc').onclick=crCreate;
+  crBox.querySelector('#crj').onclick=()=>crJoin(crBox.querySelector('#crin').value);
+  crBox.querySelector('#crin').addEventListener('keydown',e=>e.stopPropagation());
+  crBox.querySelector('#crsw').onclick=crSwitch;
+  crBox.querySelector('#crgo').onclick=crHostStart;
+  crBox.querySelector('#crx').onclick=()=>{crLeaveLobby();crBox.hidden=true};
+  const big=document.createElement('div');big.id='crBig';document.body.appendChild(big);
+  const hud=document.createElement('div');hud.id='crHud';document.body.appendChild(hud);
+  const lv=document.createElement('button');lv.id='crLeave';lv.type='button';lv.textContent='LEAVE MATCH';lv.onclick=crLeave;document.body.appendChild(lv);
+  const res=document.createElement('div');res.id='crres';res.hidden=true;
+  res.innerHTML='<div class="mpc"><h2 id="crrt">COPS WIN</h2><p id="crrd"></p><button id="crrm">BACK TO MENU</button></div>';
+  document.body.appendChild(res);res.querySelector('#crrm').onclick=crLeave;
+  
+}
+function crShowView(n){crBox.querySelector('#crv1').hidden=n!==1;crBox.querySelector('#crv2').hidden=n!==2}
+function crMsg(t){crBox.querySelector('#crmsg').textContent=t||''}
+function crRenderLobby(){
+  if(!crBox||crPhase!=='lobby')return;
+  const ids=Object.keys(crPl).filter(i=>!crPl[i].left).sort((a,b)=>crPl[a].order-crPl[b].order),L=crBox.querySelector('#crlist');
+  L.innerHTML='';
+  for(const id of ids){
+    const p=crPl[id],d=document.createElement('div');d.className='crrow'+(id===mpMe.id?' me':'');
+    d.innerHTML='<span class="tm '+p.team+'">'+(p.team==='cop'?'COP':'ROBBER')+'</span><span></span>'+(id===crHostId?'<i>HOST</i>':'');
+    d.children[1].textContent=p.name;L.appendChild(d);
+  }
+  const n=ids.length,c=crCounts();
+  crBox.querySelector('#crst').textContent=n+'/'+CR_MAX+' players · '+c.c+' cop'+(c.c===1?'':'s')+', '+c.r+' robber'+(c.r===1?'':'s')+(crIsHost()?(n<2?' · need at least 2 players':''):' · waiting for the host to start');
+  crBox.querySelector('#crgo').hidden=!crIsHost();
+  crBox.querySelector('#crgo').disabled=n<2;
+}
+function crCreate(){
+  if(!ONLINE){crMsg('Online is not set up on this build.');return}
+  crLeaveLobby();
+  const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let code='';for(let i=0;i<4;i++)code+=a[(Math.random()*a.length)|0];
+  crEnter(code,true);
+}
+function crJoin(c){
+  if(!ONLINE){crMsg('Online is not set up on this build.');return}
+  c=(c||'').toUpperCase().trim();if(c.length!==4){crMsg('Enter the 4 character code.');return}
+  crLeaveLobby();crEnter(c,false);
+}
+function crEnter(code,host){
+  crCode2=code;crPhase='lobby';crPl={};crHostId=host?mpMe.id:null;
+  crPl[mpMe.id]={name:mpMe.name,team:'cop',host:host,seen:performance.now(),order:0,out:false,left:false,pt:null,ent:null};
+  crBox.querySelector('#crcode2').textContent=code;crShowView(2);crMsg(host?'':'Looking for the room...');crRenderLobby();
+  crCh=mpNet().join('havoc-cr-'+code,crOnMsg);
+  const hello=()=>{const me=crPl[mpMe.id];crSend('hello',{id:mpMe.id,name:mpMe.name,team:me.team,host:crHostId===mpMe.id,order:me.order})};
+  crTimers.push(setInterval(()=>{
+    if(crPhase!=='lobby')return;
+    hello();const now=performance.now();
+    for(const id in crPl){if(id!==mpMe.id&&now-crPl[id].seen>4500)delete crPl[id]}
+    if(!host&&crHostId&&!crPl[crHostId]){crHostId=null;crMsg('The host left.');}
+    crRenderLobby();
+  },900));
+  if(!host)crTimers.push(setTimeout(()=>{if(crPhase==='lobby'&&!crHostId){crMsg('No room with that code is open.');crLeaveLobby();crShowView(1)}},6000));
+}
+function crLeaveLobby(){
+  crTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});crTimers=[];
+  if(crCh&&crPhase!=='play'){crSend('bye',{id:mpMe.id});crCh.leave();crCh=null}
+  if(crPhase==='lobby')crPhase='off';
+  crPl={};crHostId=null;
+}
+function crSwitch(){
+  const me=crPl[mpMe.id];if(!me)return;me.team=me.team==='cop'?'rob':'cop';crSend('hello',{id:mpMe.id,name:mpMe.name,team:me.team,host:crHostId===mpMe.id,order:me.order});crRenderLobby();
+}
+function crHostStart(){
+  if(!crIsHost()||crPhase!=='lobby')return;
+  const ids=Object.keys(crPl).filter(i=>!crPl[i].left).sort((a,b)=>crPl[a].order-crPl[b].order).slice(0,CR_MAX);
+  if(ids.length<2)return;
+  let cops=ids.filter(i=>crPl[i].team==='cop'),robs=ids.filter(i=>crPl[i].team!=='cop');
+  if(!cops.length){const m=robs.pop();crPl[m].team='cop';cops.push(m)}
+  else if(!robs.length){const m=cops.pop();crPl[m].team='rob';robs.push(m)}
+  let rb,cb,tries=0;
+  const okB=(x,y)=>{const z=zoneAt(x,y);return z>=4&&z<=11};
+  do{rb=[6+((Math.random()*12)|0),4+((Math.random()*22)|0)];cb=[6+((Math.random()*12)|0),4+((Math.random()*22)|0)];tries++}
+  while(tries<200&&!(okB(rb[0],rb[1])&&okB(cb[0],cb[1])&&Math.abs(rb[0]-cb[0])+Math.abs(rb[1]-cb[1])>=3&&Math.abs(rb[0]-cb[0])+Math.abs(rb[1]-cb[1])<=6));
+  const msg={seed:(Math.random()*1e9)|0,rb:rb,cb:cb,dur:240,freeze:10,host:mpMe.id,roster:ids.map(i=>({id:i,name:crPl[i].name,team:crPl[i].team}))};
+  crSend('start',msg);crBegin(msg);
+}
+function crOnMsg(ev,pl){
+  if(ev==='hello'){
+    if(crPhase!=='lobby'||!pl.id||pl.id===mpMe.id)return;
+    const known=!!crPl[pl.id];
+    const prev=crPl[pl.id]||{out:false,left:false,pt:null,ent:null};
+    crPl[pl.id]=Object.assign(prev,{name:pl.name||'PLAYER',team:pl.team==='rob'?'rob':'cop',host:!!pl.host,seen:performance.now(),order:pl.order||0,left:false});
+    if(pl.host)crHostId=pl.id;
+    const me=crPl[mpMe.id];
+    if(crHostId&&crHostId!==mpMe.id&&!me.fixed){
+      me.fixed=true;me.order=Object.keys(crPl).length;crMsg('');
+      const c=crCounts(),cops=c.c-(me.team==='cop'?1:0),robs=c.r-(me.team==='rob'?1:0);me.team=(cops*2<robs)?'cop':'rob';
+    }
+    if(!known||me.fixed&&!me.sent){me.sent=me.fixed;crSend('hello',{id:mpMe.id,name:mpMe.name,team:me.team,host:crHostId===mpMe.id,order:me.order})}
+    crRenderLobby();
+  }else if(ev==='start'&&crPhase==='lobby'){crBegin(pl)}
+  else if(ev==='p'&&crPhase==='play'){
+    const q=crPl[pl.id];if(q&&!q.left){q.pt=Object.assign({},pl,{t:performance.now()});if(pl.out)q.out=true}
+  }else if(ev==='dmg'&&crPhase==='play'&&pl.to===mpMe.id&&!crOut&&crT>0&&!crEnded){
+    crLastBy=pl.by;crLastT=crT;
+    if(player.car){_hitCarCr(player.car,pl.n,false,false);hurtFlash=Math.max(hurtFlash,.15);cam.shake=Math.max(cam.shake,.15)}
+    else if(player.inv<=0){player.hp-=pl.n*.7;hurtFlash=.3;sfx('hurt')}
+  }else if(ev==='sh'&&crPhase==='play'){
+    for(let i=0;i<7;i++)parts.push({x:pl.x+pl.vx*.012*i,y:pl.y+pl.vy*.012*i,vx:0,vy:0,l:.18,m:.18,c:'#ffd23f',s:3,k:2});
+  }else if(ev==='out'&&crPhase==='play'){
+    const q=crPl[pl.id];if(q){q.out=true;if(q.ent){q.ent.x=-1e8;q.ent.y=-1e8}}
+    const by=crPl[pl.by];
+    toast((q?q.name:'A ROBBER')+' WAS CAUGHT'+(by?' BY '+by.name:''));
+    if(pl.by===mpMe.id){crCatches++;addText(player.x,player.y-50,'BUSTED +$150','#4fa0ff',22)}
+  }else if(ev==='bye'){
+    const q=crPl[pl.id];
+    if(crPhase==='lobby'&&q&&pl.id!==mpMe.id){delete crPl[pl.id];crRenderLobby()}
+    else if(crPhase==='play'&&q){q.left=true;if(q.ent){q.ent.x=-1e8;q.ent.y=-1e8}toast(q.name+' LEFT')}
+  }else if(ev==='end'&&crPhase==='play'&&!crEnded){crFinish(pl.win,pl.why)}
+}
+
+/* ----- match start ----- */
+function crMorph(c,type,color){const v=VT[type];c.type=type;c.w=v.w;c.h=v.h;c.mass=v.mass;c.hp=c.maxhp=Math.round(v.hp*1.5);c.color=color}
+function crPos(team,idx,bx,by){return{x:(bx*P+3+Math.floor(idx/2)*2.4)*TS,y:(by*P+(idx%2?2.2:.8))*TS}}
+function crBegin(m){
+  crTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});crTimers=[];
+  const old=crPl;crPl={};
+  m.roster.forEach((r,i)=>{crPl[r.id]={name:r.name,team:r.team,host:r.id===m.host,seen:performance.now(),order:i,out:false,left:false,pt:null,ent:null}});
+  if(!crPl[mpMe.id]){crMsg('That room is full.');crBox.hidden=false;crShowView(1);if(crCh){crCh.leave();crCh=null}crPhase='off';return}
+  crHostId=m.host;crPhase='play';crOn=true;mpOn=true;crT=0;crDur=m.dur;crFreeze=m.freeze;crEnded=false;crOut=false;crWatch=false;crRespT=0;crLastBy=null;crLastT=-99;crCatches=0;crSendT=0;crWatchId=null;
+  const me=crPl[mpMe.id];crRole=me.team;
+  let idx=0;for(const r of m.roster){if(r.id===mpMe.id)break;if(r.team===me.team)idx++}
+  crSpawn={rb:m.rb,cb:m.cb};
+  crBox.hidden=true;document.getElementById('crres').hidden=true;
+  mpForce={seed:m.seed,bx:m.rb[0],by:m.rb[1],slot:0};
+  state='menu';startRound();mpForce=null;
+  crPlace(idx);
+  const big=document.getElementById('crBig');
+  big.style.display='block';big.innerHTML=crRole==='cop'?'YOU ARE A COP<br><small style="font-size:20px">Released in '+crFreeze+' seconds. Hunt them down.</small>':'YOU ARE A ROBBER<br><small style="font-size:20px">RUN! Survive '+Math.floor(crDur/60)+':00.</small>';
+  setTimeout(()=>{big.style.display='none'},3500);
+  document.getElementById('tip').hidden=true;
+}
+function crPlace(idx){
+  const car=player.enterCar;if(!car)return;
+  const b=crRole==='cop'?crSpawn.cb:crSpawn.rb,p=crPos(crRole,idx,b[0],b[1]);
+  car.x=p.x;car.y=p.y;car.a=0;car.vx=car.vy=0;
+  if(crRole==='cop'){crMorph(car,'cop','#232a3d');car.spdMul=1.06}
+  player.x=p.x-34;player.y=p.y;player.sx=player.x;player.sy=player.y;player.hp=100;
+  cam.x=p.x;cam.y=p.y;crSpawn.mine=p;
+}
+
+/* ----- per frame ----- */
+function crFrozenNow(){return crRole==='cop'&&(crT<crFreeze||crRespT>0)}
+const _upCr=updatePlayer;
+updatePlayer=function(dt){
+  if(crOn){
+    if(crOut){player.vx=player.vy=0;player.inv=9;player.fireT=.2;if(player.car){player.car.thr=0;player.car.st=0}return}
+    if(crFrozenNow()){
+      player.inv=Math.max(player.inv,.5);
+      if(player.enterCar)return _upCr(dt);
+      player.fireT=.2;const c=player.car;if(c){c.thr=0;c.st=0;c.hb=true;c.vx=c.vy=0}
+      player.vx=player.vy=0;return;
+    }
+  }
+  _upCr(dt);
+};
+const _camCr=updateCamera;
+updateCamera=function(dt){
+  if(crOn&&crOut){
+    crWatchT-=dt;
+    if(crWatchT<=0||!crWatchId||!crPl[crWatchId]||crPl[crWatchId].out||crPl[crWatchId].left){
+      crWatchT=1.5;crWatchId=null;
+      for(const t of['rob','cop'])for(const id in crPl){const p=crPl[id];if(id!==mpMe.id&&!p.left&&!p.out&&p.team===t&&p.pt){crWatchId=id;break}if(crWatchId)break}
+    }
+    const q=crWatchId&&crPl[crWatchId],e=q&&q.ent&&q.pt&&q.pt.ic?q.ent:null,tx=e?e.x:(q&&q.pt?q.pt.x:player.x),ty=e?e.y:(q&&q.pt?q.pt.y:player.y),k=Math.min(1,4*dt);
+    cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);cam.z=lerp(cam.z,zBase,Math.min(1,2*dt));cam.shake=Math.max(0,cam.shake-dt*1.6);return;
+  }
+  _camCr(dt);
+};
+function crRate(){const n=crCounts().n;return n<=2?.08:n<=4?.1:n<=6?.14:.18}
+function crFmt(t){const s=Math.max(0,Math.ceil(t));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function crTick(dt){
+  crT+=dt;calm=0;heat=0;
+  const big=document.getElementById('crBig');let msg='';
+  if(crRespT>0){
+    crRespT-=dt;msg='RESPAWN IN '+Math.ceil(Math.max(0,crRespT));
+    if(crRespT<=0){
+      msg='';const p=crSpawn.mine,car=mkCar('cop',p.x,p.y,0,'parked','#232a3d');crMorph(car,'cop','#232a3d');car.spdMul=1.06;
+      player.car=null;player.x=p.x-34;player.y=p.y;player.hp=100;player.inv=2.5;player.vx=player.vy=0;beginEnter(car,.6);cam.x=p.x;cam.y=p.y;
+    }
+  }else if(crRole==='cop'&&crT<crFreeze)msg='RELEASED IN '+Math.ceil(crFreeze-crT);
+  else if(crRole==='cop'&&crT<crFreeze+1)msg='GO GO GO!';
+  if(msg){big.style.display='block';big.textContent=msg;crBigMsg=true}else if(crBigMsg){big.style.display='none';crBigMsg=false}
+  /* detect my own elimination or death */
+  /* broadcast */
+  crSendT-=dt;
+  if(crSendT<=0&&!crOut){
+    crSendT=crRate();const c=player.car,g=crRole==='cop'?'cop':selCar().type,co=crRole==='cop'?'#232a3d':selCar().color;
+    crSend('p',c?{id:mpMe.id,x:c.x,y:c.y,a:c.a,vx:c.vx,vy:c.vy,hp:c.hp,mh:c.maxhp,ty:c.type,co:c.color,ic:1,ph:player.hp,tm:crRole}:{id:mpMe.id,x:player.x,y:player.y,a:player.a,vx:0,vy:0,hp:0,mh:1,ty:g,co:co,ic:0,ph:player.hp,tm:crRole});
+  }
+  /* peers */
+  const now=performance.now();
+  for(const id in crPl){
+    if(id===mpMe.id)continue;
+    const q=crPl[id];if(q.left||!q.pt)continue;
+    const pt=q.pt;
+    if(now-pt.t>9000&&!q.out){q.left=true;if(q.ent){q.ent.x=-1e8;q.ent.y=-1e8}toast(q.name+' LOST CONNECTION');continue}
+    if(q.out){if(q.ent){q.ent.x=-1e8;q.ent.y=-1e8}continue}
+    const age=Math.min(.3,(now-pt.t)/1000),tx=pt.x+pt.vx*age,ty=pt.y+pt.vy*age;
+    if(!q.ent&&VT[pt.ty]){const e=mkCar(pt.ty,pt.x,pt.y,pt.a,'peer',pt.co);e.drv='peer';e.peer=true;e.peerId=id;e.team=pt.tm;e.x=tx;e.y=ty;q.ent=e}
+    const e=q.ent;
+    if(e){
+      if(pt.ic){
+        if(e.x<-1e7){e.x=tx;e.y=ty}
+        const k=Math.min(1,dt*14);e.x+=(tx-e.x)*k;e.y+=(ty-e.y)*k;e.a+=angDiff(pt.a,e.a)*k;e.vx=pt.vx;e.vy=pt.vy;e.hp=pt.hp;e.maxhp=pt.mh;e.wreck=false;e.team=pt.tm;
+      }else{e.x=-1e8;e.y=-1e8;e.vx=e.vy=0}
+    }
+    if(!pt.ic&&q.team!==crRole){
+      for(const b of bullets){if(b.own==='p'&&b.l>0&&Math.hypot(b.x-pt.x,b.y-pt.y)<18){crSend('dmg',{to:id,n:b.dmg,by:mpMe.id});b.l=0}}
+    }
+  }
+  /* host decides the end */
+  if(crIsHost()&&!crEnded){
+    const ra=crAlive('rob'),ca=crAlive('cop');
+    if(ra===0)crHostEnd('cops','Every robber was caught.');
+    else if(ca===0)crHostEnd('robbers','All the cops left the city.');
+    else if(crT>=crDur)crHostEnd('robbers','The robbers outlasted the clock.');
+  }else if(!crEnded&&crT>crDur+10)crFinish('robbers','The robbers outlasted the clock.');
+  /* hud */
+  const h=document.getElementById('crHud');h.style.display='block';
+  const ping=crRole==='cop'&&crT>crFreeze&&(crT%20)<5;
+  h.innerHTML=(crRole==='cop'?'\u{1F694} <b>COP</b>':'\u{1F4B0} <b>ROBBER</b>')+' &nbsp;·&nbsp; TIME LEFT <b>'+crFmt(crDur-crT)+'</b> &nbsp;·&nbsp; ROBBERS <b>'+crAlive('rob')+'</b> &nbsp;·&nbsp; COPS <b>'+crAlive('cop')+'</b>'+(ping?' &nbsp;·&nbsp; <b>RADAR PING</b>':'')+(crOut?' &nbsp;·&nbsp; SPECTATING':'');
+  document.getElementById('crLeave').style.display=crOut?'block':'none';
+}
+function crHostEnd(win,why){crSend('end',{win:win,why:why});crFinish(win,why)}
+function crFinish(win,why){
+  if(crEnded)return;crEnded=true;
+  const iWin=(win==='cops')===(crRole==='cop');
+  const prize=(iWin?600:150)+(crRole==='cop'?crCatches*150:0);
+  wallet+=prize;saveGarage();
+  state='dead';screenShown=true;deadT=0;
+  const t=document.getElementById('crrt');t.textContent=(win==='cops'?'COPS WIN':'ROBBERS WIN');t.style.color=win==='cops'?'#4fa0ff':'#ff7a3d';
+  document.getElementById('crrd').innerHTML=why+'<br>You were '+(crRole==='cop'?'a COP':'a ROBBER')+' · '+(iWin?'<b style="color:#3df5a0">VICTORY</b>':'<b style="color:#ff4d5e">DEFEAT</b>')+(crRole==='cop'?'<br>Robbers caught by you: <b>'+crCatches+'</b>':'<br>'+(crOut?'You were caught at '+crFmt(crDur-crT>0?crT:crDur):'You made it'))+'<br>Prize: $'+prize;
+  document.getElementById('crres').hidden=false;
+  document.getElementById('crHud').style.display='none';document.getElementById('crBig').style.display='none';document.getElementById('crLeave').style.display='none';
+}
+function crDie(){
+  if(crEnded)return;
+  if(crRole==='cop'){
+    if(crRespT>0)return;
+    crRespT=6;player.hp=100;player.inv=9;player.car=null;player.enterCar=null;
+    const p=crSpawn.mine;player.x=p.x-34;player.y=p.y;puff(player.x,player.y,16,'#ffffff',160,.6,5);sfx('boom');cam.shake=.4;
+    return;
+  }
+  if(crOut)return;
+  crOut=true;player.hp=1;player.inv=9;cam.shake=.5;puff(player.x,player.y,16,'#ffffff',160,.6,5);sfx('boom');
+  let by=(crT-crLastT<8)?crLastBy:null;
+  if(!by){let bd=260;for(const id in crPl){const q=crPl[id];if(q.team==='cop'&&!q.left&&q.pt&&Math.hypot(q.pt.x-player.x,q.pt.y-player.y)<bd){bd=Math.hypot(q.pt.x-player.x,q.pt.y-player.y);by=id}}}
+  const me=crPl[mpMe.id];me.out=true;
+  crSend('out',{id:mpMe.id,by:by});
+  crSend('p',{id:mpMe.id,x:player.x,y:player.y,a:0,vx:0,vy:0,hp:0,mh:1,ty:'sedan',co:'#888',ic:0,ph:0,tm:'rob',out:1});
+  toast('YOU WERE CAUGHT · SPECTATING');
+}
+function crLeave(){
+  crSend('bye',{id:mpMe.id});
+  crTimers.forEach(t=>{clearInterval(t);clearTimeout(t)});crTimers=[];
+  if(crCh){crCh.leave();crCh=null}
+  crOn=false;mpOn=false;crPhase='off';crPl={};crOut=false;crEnded=false;crRespT=0;
+  document.getElementById('crres').hidden=true;
+  for(const id of['crHud','crBig','crLeave'])document.getElementById(id).style.display='none';
+  state='menu';$('screen').hidden=false;$('hud').hidden=true;screenShown=true;
+  newWorld(true);if(typeof buildMenu==='function')buildMenu();
+}
+
+/* ----- hooks into the shared game ----- */
+const _mpTickCr=mpTick;
+mpTick=function(dt){if(crOn)crTick(dt);else _mpTickCr(dt)};
+const _drawPeerCr=drawPeer;
+drawPeer=function(){if(crOn)crDraw();else _drawPeerCr()};
+function crSiren(x,y,a){
+  const f=Math.sin(tNow*14)>0;
+  for(const s of[-1,1]){
+    const px=x+Math.cos(a+1.57)*5*s,py=y+Math.sin(a+1.57)*5*s,on=(s>0)===f;
+    ctx.fillStyle=s>0?(on?'#ff3b4e':'#5a1a22'):(on?'#4fa0ff':'#1a2f5a');
+    ctx.beginPath();ctx.arc(px,py,3.2,0,6.2832);ctx.fill();
+    if(on){ctx.globalAlpha=.25;ctx.beginPath();ctx.arc(px,py,14,0,6.2832);ctx.fill();ctx.globalAlpha=1}
+  }
+}
+function crDraw(){
+  ctx.save();ctx.textAlign='center';
+  for(const id in crPl){
+    if(id===mpMe.id)continue;
+    const q=crPl[id];if(q.left||!q.pt)continue;
+    const pt=q.pt,e=q.ent,ic=!!pt.ic&&e&&e.x>-1e7;
+    const col=q.team==='cop'?'#4fa0ff':'#ff7a3d';
+    const x=ic?e.x:pt.x,y0=ic?e.y:pt.y,y=y0-46;
+    if(q.out){ctx.strokeStyle='#ff4d5e';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-9,y0-9);ctx.lineTo(x+9,y0+9);ctx.moveTo(x+9,y0-9);ctx.lineTo(x-9,y0+9);ctx.stroke();continue}
+    if(!ic){ctx.fillStyle='#fff';ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y0,9,0,6.2832);ctx.fill();ctx.stroke()}
+    else if(q.team==='cop')crSiren(e.x,e.y,e.a);
+    ctx.font='13px Bungee,Impact,sans-serif';ctx.lineWidth=4;ctx.strokeStyle='#1b1033';ctx.strokeText(q.name,x,y);ctx.fillStyle=col;ctx.fillText(q.name,x,y);
+    const f=ic?Math.max(0,pt.hp/pt.mh):Math.max(0,pt.ph/100);
+    ctx.fillStyle='#1b1033';ctx.fillRect(x-24,y+5,48,6);ctx.fillStyle=f>.4?'#3df5a0':'#ff4d5e';ctx.fillRect(x-23,y+6,46*f,4);
+  }
+  if(crRole==='cop'&&player.car&&!crOut)crSiren(player.car.x,player.car.y,player.car.a);
+  if(!crOut&&crPhase==='play'){const t=player.car||player;ctx.font='11px Bungee,Impact,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#1b1033';const c=crRole==='cop'?'#4fa0ff':'#ff7a3d',lab=crRole==='cop'?'YOU · COP':'YOU · ROBBER';ctx.strokeText(lab,t.x,t.y-38);ctx.fillStyle=c;ctx.fillText(lab,t.x,t.y-38)}
+  ctx.restore();
+}
+function crRadar(dot){
+  const ping=crRole==='cop'&&crT>crFreeze&&(crT%20)<5;
+  for(const id in crPl){
+    if(id===mpMe.id)continue;const q=crPl[id];if(q.left||q.out||!q.pt)continue;
+    const near=Math.hypot(q.pt.x-player.x,q.pt.y-player.y)<650;
+    if(q.team===crRole||crRole==='rob'||ping||near)dot(q.pt.x,q.pt.y,q.team==='cop'?'#4fa0ff':'#ff7a3d',7);
+  }
+}
+const _hitCarCr=hitCar;
+hitCar=function(c,dmg,byP,exp){
+  if(crOn&&c.peer){
+    if((mpBullet||(exp&&byP))&&dmg>0&&!crEnded&&c.team!==crRole&&crT>(crRole==='cop'?crFreeze:0)-.01)crSend('dmg',{to:c.peerId,n:dmg,by:mpMe.id});
+    return;
+  }
+  _hitCarCr(c,dmg,byP,exp);
+};
+const _fireCr=fire;
+fire=function(){const n=bullets.length;_fireCr.apply(this,arguments);if(crOn&&bullets.length>n){const b=bullets[bullets.length-1];crSend('sh',{x:b.x,y:b.y,vx:b.vx,vy:b.vy})}};
+crUi();
 /* ---------- rounds and main loop ---------- */
 let mpForce=null,screenShown=true,menuBase={x:0,y:0};
 function newWorldBase(demo){
