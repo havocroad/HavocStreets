@@ -134,6 +134,43 @@ body.touch .br{bottom:150px}
 .chip{background:var(--panel);border:1px solid #fff2;border-radius:8px;padding:4px 9px;font-size:12px;color:var(--ink)}
 .chip b{font-family:var(--disp);font-weight:400;font-size:10px;letter-spacing:.06em;color:var(--dim);margin-right:6px}
 .sub2{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--dim);margin:2px 0 8px}
+.acct{font-family:var(--disp);font-size:12px;letter-spacing:.05em;padding:10px 14px;border:2px solid #ffffff2a;border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer}
+.acct.on{border-color:var(--ok);color:var(--ok)}
+.acct:focus-visible,.mini:focus-visible,#authbox button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+.mhr{display:flex;gap:8px;align-items:stretch;margin-left:auto}
+#tabs{flex-wrap:wrap}.tab{flex:1 1 18%;min-width:0;font-size:12px;padding:10px 2px}
+#panel{background:var(--panel);border:1px solid #fff2;border-radius:12px;padding:12px 14px;margin-bottom:12px;text-align:left}
+.ptitle2{font-family:var(--disp);font-size:12px;letter-spacing:.08em;color:var(--dim);margin:6px 0 8px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:12px}
+.tile{background:#ffffff0d;border:1px solid #ffffff14;border-radius:10px;padding:8px 10px}
+.tile b{display:block;font-family:var(--disp);font-weight:400;font-size:20px;color:var(--star);overflow-wrap:anywhere}
+.tile span{font-size:10px;font-weight:700;letter-spacing:.08em;color:var(--dim)}
+.empty{color:var(--dim);font-size:13px;margin:6px 0 10px}
+.lrow{display:grid;grid-template-columns:44px minmax(0,1fr) auto 52px;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;font-size:14px}
+.lrow:nth-child(odd){background:#ffffff08}
+.lrow.me{background:#ffd23f22;outline:1px solid var(--star)}
+.lrow .rk{font-family:var(--disp);color:var(--dim)}
+.lrow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.lrow .sc{color:var(--star);font-family:var(--disp);font-size:13px}
+.lrow .tm{color:var(--dim);text-align:right;font-size:12px}
+.mini{font-family:var(--disp);font-size:12px;padding:9px 12px;border:0;border-radius:8px;background:var(--cop);color:#fff;cursor:pointer;margin:8px 8px 0 0}
+.savebox{margin-top:14px;border-top:1px solid #fff2;padding-top:10px}
+.btnrow{display:flex;flex-wrap:wrap}
+.codebox{width:100%;box-sizing:border-box;margin-top:8px;background:#0009;color:var(--ink);border:1px solid #fff3;border-radius:8px;padding:8px;font:12px/1.3 monospace;resize:vertical}
+#postmsg{margin:8px 0 0;font-size:13px;color:var(--dim);text-align:left}
+#authbox{position:fixed;inset:0;z-index:20;background:#05060bd9;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;overflow-y:auto}
+#authbox[hidden]{display:none}
+.abox{background:#171a24;border:1px solid #fff3;border-radius:14px;padding:18px;width:min(380px,100%);box-sizing:border-box;text-align:left}
+.abox h2{font-family:var(--disp);font-weight:400;font-size:22px;color:var(--star);margin:0 0 6px}
+.abox label{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--dim);margin-top:10px}
+.abox input{width:100%;box-sizing:border-box;margin-top:4px;padding:11px 12px;font:16px var(--body);background:#0b0d13;color:var(--ink);border:1px solid #fff3;border-radius:8px}
+.abox .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.abox .row button{font-family:var(--disp);font-size:13px;padding:11px 14px;border:0;border-radius:9px;cursor:pointer;background:#2a2f3f;color:var(--ink)}
+.abox .row button.pri{background:var(--star);color:#1a1a1a}
+.abox .row button:disabled{opacity:.5}
+#authErr{color:var(--hot);font-size:13px;min-height:18px;margin-top:8px}
+#acNote,.anote{color:var(--dim);font-size:12px;margin-top:6px}
 @media (prefers-reduced-motion:reduce){.stars.hot span.on{animation:none}}
 </style>
 <div id="game">
@@ -159,7 +196,7 @@ body.touch .br{bottom:150px}
     <div class="menu">
       <div class="mh">
         <h1 id="stitle">HAVOC STREETS</h1>
-        <div class="wallet"><span>GARAGE FUNDS</span><b id="wallet">$0</b></div>
+        <div class="mhr"><button type="button" class="acct" id="acct" hidden>LOG IN</button><div class="wallet"><span>GARAGE FUNDS</span><b id="wallet">$0</b></div></div>
       </div>
       <p id="sdesc">Hijack a car, rob the locals and wreck the city. Every run pays out based on how wild it was. Spend it on cars, characters and guns.</p>
       <div id="payout" hidden>
@@ -169,6 +206,7 @@ body.touch .br{bottom:150px}
         <div class="prow"><span>Chaos points</span><b id="pChaos">$0</b></div>
         <div class="prow"><span>Survival time</span><b id="pTime">$0</b></div>
         <div class="prow total"><span>BANKED</span><b id="pTotal">$0</b></div>
+        <div id="postmsg"></div>
       </div>
       <div class="stats" id="sstats" hidden>
         <div><b class="s" id="rStars">0</b>STARS</div>
@@ -183,8 +221,11 @@ body.touch .br{bottom:150px}
         <button type="button" class="tab" role="tab" data-tab="car">GARAGE</button>
         <button type="button" class="tab" role="tab" data-tab="skin">CHARACTER</button>
         <button type="button" class="tab" role="tab" data-tab="gun">ARMORY</button>
+        <button type="button" class="tab" role="tab" data-tab="stats">STATS</button>
+        <button type="button" class="tab" role="tab" data-tab="top">TOP RUNS</button>
       </div>
       <div id="grid"></div>
+      <div id="panel" hidden></div>
       <details class="ctrl"><summary>Controls</summary>
         <div class="keys" id="skeys">
           <b>W A S D</b><span>Drive or run</span>
@@ -202,6 +243,25 @@ body.touch .br{bottom:150px}
         <button id="go">START ROUND</button>
       </div>
       <div class="hint pc">Press Enter or Space to go &middot; M mutes sound</div>
+    </div>
+  </div>
+  <div id="authbox" hidden>
+    <div class="abox" role="dialog" aria-labelledby="authTitle">
+      <h2 id="authTitle">ACCOUNT</h2>
+      <div id="authIn">
+        <div class="anote">Log in to post runs to the global leaderboard and keep your progress on any device.</div>
+        <form id="authform" autocomplete="on">
+          <label for="auUser">USERNAME</label><input id="auUser" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false">
+          <label for="auPass">PASSWORD</label><input id="auPass" type="password" autocomplete="current-password">
+          <div id="authErr" role="alert"></div>
+          <div class="row"><button id="auLogin" type="submit" class="pri">LOG IN</button><button id="auSign" type="button">CREATE ACCOUNT</button><button id="auCancel" type="button">CANCEL</button></div>
+        </form>
+      </div>
+      <div id="authOut" hidden>
+        <p id="authWho" style="margin:6px 0"></p>
+        <div id="acNote"></div>
+        <div class="row"><button id="auOut" type="button" class="pri">LOG OUT</button><button id="auClose" type="button">CLOSE</button></div>
+      </div>
     </div>
   </div>
   <div id="touch">
@@ -240,6 +300,7 @@ let pressAct=false,pressSwap=false,pressReload=false,paused=false,sirenFlip=fals
 const isTouch=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||('ontouchstart' in window);
 if(isTouch)document.body.classList.add('touch');
 addEventListener('keydown',e=>{
+  if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
   audioInit();
   keys[e.code]=true;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
@@ -499,7 +560,7 @@ function dropCash(x,y,total){
 }
 
 /* ---------- crime and wanted level ---------- */
-let combo=0,comboT=0;
+let combo=0,comboT=0,runKills=0,runHelis=0;
 function crime(h,label,x,y){
   heat=Math.min(450,heat+h*SKP().heat);calm=0;
   if(h>=1){combo++;comboT=3.2}
@@ -582,6 +643,7 @@ function killPed(p,byP){
   sfx('pop');
   if(!p.cop)dropCash(p.x,p.y,(p.cash*.4)|0);
   if(byP){
+    runKills++;
     if(p.cop){
       crime(25,'COP DOWN +250',p.x,p.y-12);
       if(Math.random()<.45)pickups.push({x:p.x,y:p.y,vx:0,vy:0,t:'health',v:35,age:0});
@@ -1839,7 +1901,7 @@ function hurtHeli(h,d,byP){
   if(h.hp<=0){
     h.dead=true;
     puff(h.x,h.y,24,'#ffb13a',240,.8,10);puff(h.x,h.y,12,'#333',130,1,10);
-    if(byP){crime(60,'HELI DOWN +600',h.x,h.y-20);if(Math.random()<.6)pickups.push({x:h.x,y:h.y,vx:0,vy:0,t:'health',v:50,age:0})}
+    if(byP){runHelis++;crime(60,'HELI DOWN +600',h.x,h.y-20);if(Math.random()<.6)pickups.push({x:h.x,y:h.y,vx:0,vy:0,t:'health',v:50,age:0})}
     explode(h.x,h.y,70,40,byP);
   }
 }
@@ -1964,6 +2026,216 @@ function spawnCops(dt){
     }
   }
 }
+/* ---------- online: accounts, cloud save, global leaderboard (Supabase REST, no SDK) ---------- */
+const SUPA={url:'',key:''};
+const ONLINE=!!(SUPA.url&&SUPA.key);
+let auth=null,lastRun=null,cloudTimer=0,lbCache=null,lbAt=0;
+try{const a=localStorage.getItem('havoc-auth');if(a)auth=JSON.parse(a)}catch(e){}
+function saveAuth(){try{if(auth)localStorage.setItem('havoc-auth',JSON.stringify(auth));else localStorage.removeItem('havoc-auth')}catch(e){}}
+function fmtTime(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+
+async function refreshIfNeeded(){
+  if(!auth||!auth.refresh||(auth.exp&&Date.now()<auth.exp-60000))return;
+  const r=await fetch(SUPA.url+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SUPA.key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:auth.refresh})});
+  if(!r.ok){auth=null;saveAuth();renderAcct();throw new Error('Session expired. Please log in again.')}
+  setSession(await r.json());
+}
+function setSession(j,name){
+  const um=j.user&&j.user.user_metadata;
+  auth={token:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,id:(j.user&&j.user.id)||(auth&&auth.id),name:(um&&um.username)||name||(auth&&auth.name)||'player'};
+  saveAuth();
+}
+async function sbRaw(path,opt,needAuth){
+  opt=opt||{};const h=Object.assign({apikey:SUPA.key,'Content-Type':'application/json'},opt.headers||{});
+  if(needAuth){if(!auth)throw new Error('Not logged in');await refreshIfNeeded();h.Authorization='Bearer '+auth.token}
+  else h.Authorization='Bearer '+SUPA.key;
+  const r=await fetch(SUPA.url+path,Object.assign({},opt,{headers:h}));
+  if(!r.ok){let m='';try{const j=await r.json();m=j.msg||j.error_description||j.message||j.error||''}catch(e){}throw new Error(m||('HTTP '+r.status))}
+  return r;
+}
+async function sbJson(path,opt,needAuth){const r=await sbRaw(path,opt,needAuth);const t=await r.text();return t?JSON.parse(t):null}
+
+function cleanName(u){return String(u||'').trim()}
+function validName(u){return /^[A-Za-z0-9_]{3,16}$/.test(u)}
+async function authCall(mode,user,pass){
+  user=cleanName(user);
+  if(!validName(user))throw new Error('Username: 3 to 16 letters, numbers or underscores.');
+  if(!pass||pass.length<6)throw new Error('Password needs at least 6 characters.');
+  const email=user.toLowerCase()+'@havocstreets.game';
+  let r;
+  if(mode==='signup'){
+    r=await fetch(SUPA.url+'/auth/v1/signup',{method:'POST',headers:{apikey:SUPA.key,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass,data:{username:user}})});
+  }else{
+    r=await fetch(SUPA.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:SUPA.key,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:pass})});
+  }
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){
+    const m=(j.msg||j.error_description||j.message||'').toLowerCase();
+    if(m.includes('database error')||m.includes('already'))throw new Error('That username is taken.');
+    if(m.includes('invalid login'))throw new Error('Wrong username or password.');
+    if(m.includes('rate'))throw new Error('Too many tries. Wait a minute.');
+    throw new Error(j.msg||j.error_description||j.message||'Something went wrong.');
+  }
+  if(!j.access_token)throw new Error('Sign-up needs email confirmation turned off in Supabase.');
+  setSession(j,user);
+  if(!auth.name||auth.name==='player')auth.name=user;
+  saveAuth();
+}
+function logout(){auth=null;saveAuth();renderAcct();buildMenu()}
+
+/* ---- cloud save: merged, never destructive ---- */
+function scheduleCloud(){
+  if(!ONLINE||!auth)return;
+  clearTimeout(cloudTimer);cloudTimer=setTimeout(pushSave,1500);
+}
+async function pushSave(){
+  if(!ONLINE||!auth)return;
+  try{
+    await sbRaw('/rest/v1/saves?on_conflict=user_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:auth.id,data:saveObj()})},true);
+    setAcctNote('Progress saved to your account.');
+  }catch(e){setAcctNote('Cloud save failed: '+e.message)}
+}
+async function pullSave(){
+  if(!ONLINE||!auth)return;
+  try{
+    const rows=await sbJson('/rest/v1/saves?select=data&user_id=eq.'+auth.id,{},true);
+    if(rows&&rows[0])mergeSave(rows[0].data);
+    await pushSave();
+  }catch(e){setAcctNote('Could not load cloud save: '+e.message)}
+}
+function setAcctNote(t){const e=$('acNote');if(e)e.textContent=t}
+
+/* ---- leaderboard ---- */
+async function postRun(run){
+  const pm=$('postmsg');
+  const say=t=>{if(pm)pm.textContent=t};
+  if(!ONLINE){say('');return}
+  if(run.stars<1){say('Earn at least 1 star to post a run to the leaderboard.');return}
+  if(!auth){say('Log in to post this run to the global leaderboard.');return}
+  if(run.posted)return;
+  say('Posting your run...');
+  try{
+    await sbRaw('/rest/v1/runs',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({stars:run.stars,chaos:run.chaos,cash:run.cash,time:Math.round(run.time),car:run.car,skin:run.skin})},true);
+    run.posted=true;lbCache=null;
+    let rank='';
+    try{
+      const r=await sbRaw('/rest/v1/runs?select=id&or=(stars.gt.'+run.stars+',and(stars.eq.'+run.stars+',chaos.gt.'+run.chaos+'))',{headers:{Prefer:'count=exact',Range:'0-0'}});
+      const n=+(r.headers.get('content-range')||'').split('/')[1];
+      if(n>=0)rank=' It ranks #'+(n+1)+' worldwide.';
+    }catch(e){}
+    say('Run posted to the leaderboard.'+rank);
+  }catch(e){say('Could not post run: '+e.message)}
+}
+async function loadLeaders(force){
+  if(!force&&lbCache&&Date.now()-lbAt<20000)return lbCache;
+  lbCache=await sbJson('/rest/v1/runs?select=username,stars,chaos,cash,time,car&order=stars.desc,chaos.desc&limit=25');
+  lbAt=Date.now();return lbCache;
+}
+
+/* ---- UI ---- */
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function renderAcct(){
+  const b=$('acct');if(!b)return;
+  b.hidden=!ONLINE;
+  b.textContent=auth?auth.name.toUpperCase():'LOG IN';
+  b.classList.toggle('on',!!auth);
+}
+function openAuth(){
+  if(!ONLINE)return;
+  $('authbox').hidden=false;$('authErr').textContent='';
+  $('authIn').hidden=!!auth;$('authOut').hidden=!auth;
+  $('authTitle').textContent=auth?'YOUR ACCOUNT':'ACCOUNT';
+  if(auth){$('authWho').textContent='Logged in as '+auth.name;setAcctNote('')}
+  else setTimeout(()=>{try{$('auUser').focus()}catch(e){}},30);
+}
+function closeAuth(){$('authbox').hidden=true}
+async function submitAuth(mode){
+  const err=$('authErr');err.textContent='';
+  const btns=[$('auLogin'),$('auSign')];btns.forEach(b=>b.disabled=true);
+  try{
+    await authCall(mode,$('auUser').value,$('auPass').value);
+    $('auPass').value='';closeAuth();renderAcct();
+    await pullSave();buildMenu();
+    if(lastRun&&!lastRun.posted)postRun(lastRun);
+    sfx('star');
+  }catch(e){err.textContent=e.message}
+  btns.forEach(b=>b.disabled=false);
+}
+if(ONLINE){
+  $('acct').addEventListener('click',openAuth);
+  $('authform').addEventListener('submit',e=>{e.preventDefault();submitAuth('login')});
+  $('auSign').addEventListener('click',()=>submitAuth('signup'));
+  $('auCancel').addEventListener('click',closeAuth);
+  $('auClose').addEventListener('click',closeAuth);
+  $('auOut').addEventListener('click',()=>{logout();closeAuth()});
+}
+renderAcct();
+if(ONLINE&&auth)setTimeout(pullSave,800);
+
+/* ---- stats and leaderboard panels ---- */
+function tile(label,val){const t=el('div','tile');t.appendChild(el('b','',String(val)));t.appendChild(el('span','',label));return t}
+function renderStatsPanel(p){
+  p.textContent='';
+  p.appendChild(el('div','ptitle2','ALL-TIME STATS'));
+  const g=el('div','tiles');
+  g.appendChild(tile('RUNS PLAYED',stats.runs));
+  g.appendChild(tile('BEST STARS',stats.bestStars));
+  g.appendChild(tile('BEST CHAOS',stats.bestChaos.toLocaleString()));
+  g.appendChild(tile('BEST LOOT','$'+stats.bestCash.toLocaleString()));
+  g.appendChild(tile('LONGEST RUN',fmtTime(stats.bestTime)));
+  g.appendChild(tile('TOTAL STARS',stats.stars));
+  g.appendChild(tile('TOTAL CHAOS',stats.chaos.toLocaleString()));
+  g.appendChild(tile('PEOPLE TAKEN OUT',stats.kills));
+  g.appendChild(tile('HELIS DOWN',stats.helis));
+  g.appendChild(tile('TIME PLAYED',Math.floor(stats.time/60)+' min'));
+  p.appendChild(g);
+  p.appendChild(el('div','ptitle2','YOUR TOP RUNS'));
+  if(!stats.top.length)p.appendChild(el('div','empty','No runs yet. Go cause some havoc.'));
+  stats.top.forEach((r,i)=>{
+    const row=el('div','lrow');
+    row.appendChild(el('span','rk','#'+(i+1)));
+    row.appendChild(el('span','nm',r.stars+' stars'));
+    row.appendChild(el('span','sc',r.chaos.toLocaleString()+' chaos'));
+    row.appendChild(el('span','tm',fmtTime(r.time)));
+    p.appendChild(row);
+  });
+  const sv=el('div','savebox');
+  sv.appendChild(el('div','sub2','Progress is saved automatically in this browser'+(ONLINE?' and, when you are logged in, to your account.':'.')+' You can also copy a backup code.'));
+  const row=el('div','btnrow');
+  const cp=el('button','mini','COPY BACKUP CODE'),im=el('button','mini','LOAD BACKUP CODE');
+  cp.type='button';im.type='button';
+  const ta=el('textarea','codebox');ta.rows=2;ta.placeholder='Paste a backup code here, then press LOAD';
+  cp.addEventListener('click',()=>{
+    const code=btoa(unescape(encodeURIComponent(JSON.stringify(saveObj()))));ta.value=code;ta.select();
+    try{navigator.clipboard.writeText(code).then(()=>{cp.textContent='COPIED'},()=>{cp.textContent='COPY IT MANUALLY'})}catch(e){cp.textContent='COPY IT MANUALLY'}
+  });
+  im.addEventListener('click',()=>{
+    try{const o=JSON.parse(decodeURIComponent(escape(atob(ta.value.trim()))));mergeSave(o);im.textContent='LOADED'}catch(e){im.textContent='BAD CODE'}
+  });
+  row.appendChild(cp);row.appendChild(im);sv.appendChild(row);sv.appendChild(ta);p.appendChild(sv);
+}
+function renderTopPanel(p){
+  p.textContent='';
+  p.appendChild(el('div','ptitle2','GLOBAL TOP RUNS'));
+  if(!ONLINE){p.appendChild(el('div','empty','The online leaderboard is not connected yet.'));return}
+  const note=el('div','empty','Loading...');p.appendChild(note);
+  const head=()=>{if(!auth)return 'Log in to post your runs. Runs rank by stars, then chaos.';return 'Logged in as '+auth.name+'. Runs rank by stars, then chaos.'};
+  loadLeaders().then(rows=>{
+    if(tab!=='top')return;
+    note.textContent=head();
+    if(!auth){const b=el('button','mini','LOG IN OR CREATE ACCOUNT');b.type='button';b.addEventListener('click',openAuth);p.appendChild(b)}
+    if(!rows||!rows.length)p.appendChild(el('div','empty','No runs yet. Be the first.'));
+    (rows||[]).forEach((r,i)=>{
+      const row=el('div','lrow'+(auth&&r.username===auth.name?' me':''));
+      row.appendChild(el('span','rk','#'+(i+1)));
+      row.appendChild(el('span','nm',r.username||'?'));
+      row.appendChild(el('span','sc',r.stars+'★  '+Number(r.chaos).toLocaleString()));
+      row.appendChild(el('span','tm',fmtTime(r.time)));
+      p.appendChild(row);
+    });
+    const rf=el('button','mini','REFRESH');rf.type='button';rf.addEventListener('click',()=>{lbCache=null;renderTopPanel(p)});p.appendChild(rf);
+  }).catch(e=>{note.textContent='Could not load the leaderboard: '+e.message});
+}
 /* ---------- main menu: garage (cars), character (skins), armory (guns), payouts ---------- */
 const GARAGE=[
   {id:'beater',name:'Beater',type:'sedan',color:'#c8b59a',price:0,tag:'Dented but dependable. Everyone starts here.',perk:'No perks. Pure skill.'},
@@ -1978,6 +2250,9 @@ const GARAGE=[
 const GUN_ORDER=['pistol','revolver','smg','shotgun','ak','sniper','minigun','flame','rocket','gren'];
 let wallet=0,owned=['beater'],skinsOwned=['rookie'],gunsOwned=['pistol','smg','shotgun'];
 let selId='beater',sideSel='pistol',primSel=null,tab='car',runT=0;
+const STAT0={runs:0,stars:0,chaos:0,cash:0,time:0,kills:0,helis:0,bestStars:0,bestChaos:0,bestCash:0,bestTime:0};
+let stats=Object.assign({top:[]},STAT0);
+function normStats(s){const o=Object.assign({top:[]},STAT0);if(s){for(const k in STAT0)o[k]=+s[k]||0;if(Array.isArray(s.top))o.top=s.top.filter(r=>r&&typeof r.stars==='number').slice(0,5)}return o}
 const view={car:'beater',skin:'rookie',gun:'pistol'};
 function loadGarage(){
   try{
@@ -1985,13 +2260,17 @@ function loadGarage(){
     if(j){
       const s=JSON.parse(j);
       wallet=+s.wallet||0;owned=s.cars||owned;skinsOwned=s.skins||skinsOwned;gunsOwned=s.guns||gunsOwned;
-      selId=s.car||selId;skinSel=s.skin||skinSel;sideSel=s.side||sideSel;primSel=s.prim||null;
+      selId=s.car||selId;skinSel=s.skin||skinSel;sideSel=s.side||sideSel;primSel=s.prim||null;stats=normStats(s.stats);
     }else{
       wallet=+localStorage.getItem('havoc-wallet')||0;
       const o=localStorage.getItem('havoc-owned');if(o)owned=o.split(',');
       const sl=localStorage.getItem('havoc-sel');if(sl)selId=sl;
     }
   }catch(e){}
+  validateSave();
+  view.car=selId;view.skin=skinSel;view.gun=primSel||sideSel;
+}
+function validateSave(){
   owned=owned.filter(x=>GARAGE.some(g=>g.id===x));if(!owned.includes('beater'))owned.push('beater');
   skinsOwned=skinsOwned.filter(x=>SKINS.some(g=>g.id===x));if(!skinsOwned.includes('rookie'))skinsOwned.push('rookie');
   gunsOwned=gunsOwned.filter(x=>WEAP[x]);for(const g of GUN_ORDER)if(WEAP[g].price===0&&!gunsOwned.includes(g))gunsOwned.push(g);
@@ -1999,10 +2278,35 @@ function loadGarage(){
   if(!skinsOwned.includes(skinSel))skinSel='rookie';
   if(!gunsOwned.includes(sideSel)||WEAP[sideSel].slot!=='side')sideSel='pistol';
   if(primSel&&(!gunsOwned.includes(primSel)||WEAP[primSel].slot!=='prim'))primSel=null;
-  view.car=selId;view.skin=skinSel;view.gun=primSel||sideSel;
 }
+function saveObj(){return{wallet:wallet,cars:owned,skins:skinsOwned,guns:gunsOwned,car:selId,skin:skinSel,side:sideSel,prim:primSel,stats:stats}}
 function saveGarage(){
-  try{localStorage.setItem('havoc-save2',JSON.stringify({wallet:wallet,cars:owned,skins:skinsOwned,guns:gunsOwned,car:selId,skin:skinSel,side:sideSel,prim:primSel}))}catch(e){}
+  try{localStorage.setItem('havoc-save2',JSON.stringify(saveObj()))}catch(e){}
+  scheduleCloud();
+}
+function topKey(r){return r.stars*1e7+r.chaos}
+/* merge another save into this one (cloud or backup code): never loses anything */
+function mergeSave(s){
+  if(!s||typeof s!=='object')return;
+  const fresh=stats.runs===0;
+  wallet=Math.max(wallet,+s.wallet||0);
+  const un=(a,b)=>{if(Array.isArray(b))for(const x of b)if(!a.includes(x))a.push(x)};
+  un(owned,s.cars);un(skinsOwned,s.skins);un(gunsOwned,s.guns);
+  const o=normStats(s.stats);
+  for(const k in STAT0)stats[k]=Math.max(stats[k],o[k]);
+  const seen=new Set(),all=[];
+  for(const r of stats.top.concat(o.top)){const k=r.date+'-'+r.stars+'-'+r.chaos;if(!seen.has(k)){seen.add(k);all.push(r)}}
+  stats.top=all.sort((a,b)=>topKey(b)-topKey(a)).slice(0,5);
+  if(fresh){if(s.car)selId=s.car;if(s.skin)skinSel=s.skin;if(s.side)sideSel=s.side;if(s.prim)primSel=s.prim}
+  validateSave();saveGarage();buildMenu();
+}
+function recordRun(){
+  const run={stars:earned,chaos:chaos,cash:cash,time:Math.round(runT),car:selId,skin:skinSel,date:Date.now(),posted:false};
+  stats.runs++;stats.stars+=earned;stats.chaos+=chaos;stats.cash+=cash;stats.time+=run.time;stats.kills+=runKills;stats.helis+=runHelis;
+  stats.bestStars=Math.max(stats.bestStars,earned);stats.bestChaos=Math.max(stats.bestChaos,chaos);
+  stats.bestCash=Math.max(stats.bestCash,cash);stats.bestTime=Math.max(stats.bestTime,run.time);
+  if(earned>0||chaos>0){stats.top.push({stars:earned,chaos:chaos,time:run.time,car:selId,date:run.date});stats.top.sort((a,b)=>topKey(b)-topKey(a));stats.top.length=Math.min(5,stats.top.length)}
+  lastRun=run;
 }
 loadGarage();
 function selCar(){return GARAGE.find(g=>g.id===selId)||GARAGE[0]}
@@ -2014,7 +2318,7 @@ function calcPayout(){
 }
 function showResults(){
   const pay=calcPayout();
-  wallet+=pay.total;saveGarage();
+  wallet+=pay.total;recordRun();saveGarage();postRun(lastRun);
   $('rStars').textContent=earned;$('rChaos').textContent=chaos;$('rCash').textContent='$'+cash;
   $('sstats').hidden=false;
   $('pLoot').textContent='$'+pay.loot;$('pStars').textContent='$'+pay.stars;
@@ -2042,7 +2346,7 @@ function iconCar(g,a,s){return(w,h)=>{ctx.fillStyle='rgba(255,255,255,.05)';ctx.
 function iconSkin(sk,wp,aim,s){return(w,h)=>{ctx.fillStyle='rgba(255,255,255,.05)';ctx.beginPath();ctx.ellipse(w/2,h*.62,w*.22,h*.16,0,0,6.2832);ctx.fill();ctx.translate(w/2,h/2);ctx.scale(s,s);drawPed(pedFake(wp,aim),true,sk.look)}}
 function iconGun(id,s){return(w,h)=>{ctx.translate(w/2-14*s,h/2);ctx.scale(s,s);drawGun(id)}}
 function tickPreview(){
-  const cnv=$('pv');if(!cnv)return;const t=tNow;
+  const cnv=$('pv');if(!cnv||$('panel').hidden===false)return;const t=tNow;
   if(tab==='car'){const g=GARAGE.find(x=>x.id===view.car)||GARAGE[0];drawIn(cnv,iconCar(g,t*.6,3.8),false)}
   else if(tab==='skin')drawIn(cnv,iconSkin(skinById(view.skin),primSel||sideSel,Math.PI/2+Math.sin(t*.8)*.9,7.5),false);
   else{
@@ -2092,6 +2396,13 @@ function menuItems(){
 }
 function buildMenu(){
   $('wallet').textContent=money(wallet);
+  const isPanel=tab==='stats'||tab==='top';
+  document.querySelector('.stage').hidden=isPanel;$('grid').hidden=isPanel;$('panel').hidden=!isPanel;
+  if(isPanel){
+    document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab?'true':'false'));
+    if(tab==='stats')renderStatsPanel($('panel'));else renderTopPanel($('panel'));
+    renderLoadout();return;
+  }
   const vk=tab==='car'?'car':tab==='skin'?'skin':'gun';
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab?'true':'false'));
   const grid=$('grid');grid.textContent='';
@@ -2107,10 +2418,13 @@ function buildMenu(){
     drawIn(cnv,it.draw,!it.own);
   }
   renderDetail();
+  renderLoadout();
+  tickPreview();
+}
+function renderLoadout(){
   const lo=$('loadout');lo.textContent='';
   const chip=(k,v)=>{const c=document.createElement('span');c.className='chip';const bb=document.createElement('b');bb.textContent=k;c.appendChild(bb);c.appendChild(document.createTextNode(v));lo.appendChild(c)};
   chip('CAR',selCar().name);chip('SKIN',selSkin().name);chip('SIDE',WEAP[sideSel].name);chip('PRIMARY',primSel?WEAP[primSel].name:'none');
-  tickPreview();
 }
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{tab=b.dataset.tab;sfx('pop');buildMenu()}));
 buildMenu();
@@ -2119,7 +2433,7 @@ let screenShown=true;
 function newWorld(demo){
   SEED=(Math.random()*1e9)|0;resetWorld();
   cars.length=0;peds.length=0;bullets.length=0;parts.length=0;pickups.length=0;texts.length=0;boomQ.length=0;marks.length=0;combo=0;comboT=0;paused=false;runT=0;
-  helis.length=0;dyn.length=0;spikeT=10;blockT=16;heliT=6;heat=0;level=0;earned=0;chaos=0;cash=0;calm=0;hurtFlash=0;crateT=6;copT=1.5;ambT=0;
+  runKills=0;runHelis=0;helis.length=0;dyn.length=0;spikeT=10;blockT=16;heliT=6;heat=0;level=0;earned=0;chaos=0;cash=0;calm=0;hurtFlash=0;crateT=6;copT=1.5;ambT=0;
   const ox=(((Math.random()*40)|0)-20)*P*TS,oy=(((Math.random()*40)|0)-20)*P*TS;
   const g=selCar(),car=mkCar(g.type,ox+2.25*TS,oy+5.5*TS,-Math.PI/2,'parked',g.color);
   player=mkPlayer(ox+3.5*TS+6,oy+5.5*TS);player.a=Math.PI;player.aim=Math.PI;applyLoadout(player);
@@ -2193,6 +2507,8 @@ function frame(ts){
   if(!paused)update(dt);
   render();
   if(state==='play'){updateHud();drawRadar();updateCombo()}else if(!$('screen').hidden)tickPreview();
+  const ttl=state==='play'?'Havoc Streets \u00b7 '+earned+'\u2605':'Havoc Streets';
+  if(hc.ttl!==ttl){hc.ttl=ttl;document.title=ttl}
   $('pausebox').hidden=!(paused&&state==='play');
   requestAnimationFrame(frame);
 }
