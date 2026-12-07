@@ -2316,7 +2316,7 @@ function spawnCops(dt){
   }
 }
 /* ---------- online: accounts, cloud save, global leaderboard (Supabase REST, no SDK) ---------- */
-const SUPA={url:'',key:''};
+const SUPA={url:'https://dsxalcbcmizjemafcbag.supabase.co',key:'sb_publishable_K6PMbNu9HB-PHYDll1vsIw_RU80oZvM'};
 const ONLINE=!!(SUPA.url&&SUPA.key);
 let auth=null,lastRun=null,cloudTimer=0,lbCache=null,lbAt=0;
 try{const a=localStorage.getItem('havoc-auth');if(a)auth=JSON.parse(a)}catch(e){}
@@ -2337,7 +2337,7 @@ function setSession(j,name){
 async function sbRaw(path,opt,needAuth){
   opt=opt||{};const h=Object.assign({apikey:SUPA.key,'Content-Type':'application/json'},opt.headers||{});
   if(needAuth){if(!auth)throw new Error('Not logged in');await refreshIfNeeded();h.Authorization='Bearer '+auth.token}
-  else h.Authorization='Bearer '+SUPA.key;
+  else if(SUPA.key.startsWith('eyJ'))h.Authorization='Bearer '+SUPA.key;
   const r=await fetch(SUPA.url+path,Object.assign({},opt,{headers:h}));
   if(!r.ok){let m='';try{const j=await r.json();m=j.msg||j.error_description||j.message||j.error||''}catch(e){}throw new Error(m||('HTTP '+r.status))}
   return r;
